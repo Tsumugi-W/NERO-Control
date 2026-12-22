@@ -1,14 +1,18 @@
-"""Simplified GUI/rehearsal controller backed by persistent NeroArm connections."""
+"""GUI/rehearsal controller with atomic human+agent remote actions and dual-arm control."""
 from __future__ import annotations
 
 from contextlib import redirect_stderr
 from datetime import datetime
 import io
+import json
 import math
+from pathlib import Path
 import shlex
+import sys
 
+from . import ROOT
 from .model import EXAMPLE
-from gsusb.devices import load_config, save_config, scan
+from gsusb.devices import USER_DIR, INSTALLED, load_config, save_config, scan
 from nero.arm import NeroArm
 from nero.cli import parse as parse_cli
 from nero.kinematics import fk_deg, jacobian_rank, pretty_pose, solve_ik
@@ -30,6 +34,46 @@ SCRIPTS = {
 READS = {"read", "angles", "bits", "firmware"}
 MOTION = {"zero", "initial", "joints", "position"}
 SIDES = ("left", "right")
+TARGETS = ("left", "right", "both", "mirror")
+AXIS_NAMES = ("X", "Y", "Z")
+RPY_NAMES = ("Roll", "Pitch", "Yaw")
+# Left/right mirror signs for J1..J7 (based on NERO dual-arm symmetry)
+MIRROR_JOINT_SIGNS = (-1, 1, -1, 1, -1, 1, 1)
+
+PRESETS_PATH = (USER_DIR if (INSTALLED or getattr(sys, "frozen", False)) else ROOT / "config") / "presets.json"
+BUILTIN_PRESETS = {
+    "准备位": {
+        "left": list(EXAMPLE["left"]),
+        "right": list(EXAMPLE["right"]),
+    },
+    "初始位": {
+        "left": list(INITIAL_DEG),
+        "right": list(INITIAL_DEG),
+    },
+}
+
+
+def _load_presets() -> dict[str, dict[str, list[float]]]:
+    data = {k: {"left": list(v["left"]), "right": list(v["right"])} for k, v in BUILTIN_PRESETS.items()}
+    if PRESETS_PATH.is_file():
+        try:
+            saved = json.loads(PRESETS_PATH.read_text(encoding="utf-8"))
+            if isinstance(saved, dict):
+                for name, entry in saved.items():
+                    if isinstance(entry, dict) and "left" in entry and "right" in entry:
+                        data[str(name)] = {
+                            "left": [float(x) for x in entry["left"]],
+                            "right": [float(x) for x in entry["right"]],
+                        }
+        except Exception:
+            pass
+    return data
+
+
+def _save_presets(presets: dict[str, dict[str, list[float]]]) -> None:
+    custom = {k: v for k, v in presets.items() if k not in BUILTIN_PRESETS}
+    PRESETS_PATH.parent.mkdir(parents=True, exist_ok=True)
+    PRESETS_PATH.write_text(json.dumps(custom, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
 
 def _sim_card(side: str, q_deg: list[float], enabled: bool = True) -> dict:
@@ -103,7 +147,7 @@ def parse_line(line: str, selected: str):
         raise ValueError("命令侧别和当前所选手臂不同，请先切换手臂")
     if action in MOTION:
         if ns.percent is None:
-            ns.percent = 10
+            ns.percent = 15
         validate_speed(ns.percent)
     return action, ns, shlex.join(["python3", "实机/" + name, *args])
 
@@ -125,7 +169,7 @@ def _resolve_dest(action: str, ns, current_card: dict) -> list[float] | None:
         else:
             dest = list(origin)
             dest[ns.joint - 1] = float(ns.deg)
-    else:  # position
+    else:
         pose = current_card["pose"]
         cur_pose = [v / 1000.0 for v in pose[:3]] + [math.radians(v) for v in pose[3:]]
         if ns.delta_mm is not None:
@@ -142,7 +186,7 @@ def _resolve_dest(action: str, ns, current_card: dict) -> list[float] | None:
 
 
 class Console:
-    """State controller for the WebKit UI and offline rehearsal() API."""
+    """State controller for the WebKit remote controller UI and rehearsal() API."""
 
     def __init__(self, *, allow_live: bool = True) -> None:
         self.allow_live = allow_live
@@ -152,6 +196,8 @@ class Console:
         self.sim = {s: _sim_card(s, list(EXAMPLE[s])) for s in SIDES}
         self._live_arms: dict[str, NeroArm] = {}
         self.pending = None
+        self._undo_stack: list[dict[str, list[float]]] = []
+        self._presets = _load_presets()
 
     @property
     def arms(self) -> dict[str, dict]:
@@ -173,6 +219,41 @@ class Console:
         for arm in list(self._live_arms.values()):
             arm.disconnect()
         self._live_arms.clear()
+
+    def _active_sides(self, target: str) -> list[str]:
+        if target not in TARGETS:
+            raise ValueError("控制对象无效")
+        wanted = [target] if target in SIDES else list(SIDES)
+        arms = self.arms
+        active = [s for s in wanted if s in arms]
+        if not active:
+            label = SIDE[target] if target in SIDES else "机械臂"
+            raise ValueError(f"请先连接{label}")
+        return active
+
+    def _push_undo(self, sides: list[str]) -> None:
+        arms = self.arms
+        snap = {s: list(arms[s]["q"]) for s in sides if s in arms}
+        if snap:
+            self._undo_stack.append(snap)
+            if len(self._undo_stack) > 30:
+                self._undo_stack.pop(0)
+
+    def _apply_joint_goals(self, goals: dict[str, list[float]], speed: int, *, record_undo: bool = True) -> None:
+        speed = validate_speed(int(speed))
+        validated = {s: [round(v, 3) for v in validate_joints(q)] for s, q in goals.items()}
+        if record_undo:
+            self._push_undo(list(validated.keys()))
+        if not self.live:
+            for s, q in validated.items():
+                enabled = all(self.sim[s]["bits"])
+                self.sim[s] = _sim_card(s, q, enabled=enabled)
+            return
+        for s, q in validated.items():
+            arm = self._live_arms.get(s)
+            if arm is None or not arm.connected:
+                raise ValueError(f"{SIDE[s]}未连接")
+            arm.move_j(q, speed=speed, wait=False)
 
     def connect_arm(self, side: str, serial: str | None = None) -> dict:
         if not self.allow_live:
@@ -219,37 +300,47 @@ class Console:
         if item is None or item[0] != self.live:
             raise ValueError("没有待提交的目标")
         _, action, side, ns, _cmd, dest = item
-        if not self.live:
-            q = self.sim[side]["q"] if dest is None else dest
-            self.sim[side] = _sim_card(side, q, enabled=(action != "disable"))
-            return f"离线演练 · {SIDE[side]}{ACTION[action]}完成"
+        if action in ("enable", "disable"):
+            return self._set_power(side, action == "enable")
+        assert dest is not None
+        self._apply_joint_goals({side: dest}, ns.percent, record_undo=True)
+        prefix = "离线演练 · " if not self.live else ""
+        return f"{prefix}{SIDE[side]}{ACTION[action]}已执行 ({ns.percent}%)"
 
+    def _set_power(self, side: str, enable: bool) -> str:
+        if side not in SIDES:
+            raise ValueError("请指定 left 或 right")
+        if not self.live:
+            self.sim[side] = _sim_card(side, self.sim[side]["q"], enabled=enable)
+            return f"离线 · {SIDE[side]}{'已上使能' if enable else '已下使能'}"
         arm = self._live_arms.get(side)
         if arm is None or not arm.connected:
-            raise ValueError(f"{SIDE[side]}未连接，请先点击「连接设备」")
-        if action == "enable":
+            raise ValueError(f"{SIDE[side]}未连接")
+        if enable:
             arm.enable(wait=True, timeout=2.0)
             return f"{SIDE[side]}上使能完成"
-        if action == "disable":
-            arm.disable(wait=True, timeout=2.0)
-            return f"{SIDE[side]}下使能完成"
-        assert dest is not None
-        arm.move_j(dest, speed=ns.percent, wait=False)
-        return f"{SIDE[side]}{ACTION[action]}已发送 ({ns.percent}%)"
+        arm.disable(wait=True, timeout=2.0)
+        return f"{SIDE[side]}下使能完成"
+
+    def _target_label(self, target: str) -> str:
+        return {"left": "左臂", "right": "右臂", "both": "双臂同向", "mirror": "左右镜像"}[target]
 
     def handle(self, req: dict) -> dict:
         kind = req.get("kind")
         if kind == "execute":
-            return {"message": self.execute()}
+            msg = self.execute()
+            return {"message": msg, "undoCount": len(self._undo_stack)}
         if kind == "poll":
-            return {}
+            return {"undoCount": len(self._undo_stack)}
         self.pending = None
 
         if kind == "start":
             return {
                 "limits": [list(b) for b in BOUNDS],
                 "config": load_config(),
-                "message": "离线演练已就绪。切换到「真机操控」可扫描并连接任意 gs_usb 适配器。",
+                "presets": list(self._presets.keys()),
+                "undoCount": len(self._undo_stack),
+                "message": "遥控器就绪 · 离线演练模式（点击方向键或按 WASD/QE 即可操作）",
             }
 
         if kind == "mode":
@@ -259,13 +350,158 @@ class Console:
             if mode == "live" and not self.allow_live:
                 raise ValueError("当前仅支持离线演练")
             self.live = mode == "live"
+            self._undo_stack.clear()
             if not self.live:
                 self.close()
-                return {"message": "已切回离线演练（已断开实机连接）"}
+                return {"undoCount": 0, "message": "已切回离线演练"}
             return {
                 "config": load_config(),
-                "message": "已进入真机模式。点击「连接设备」选择适配器或直接读取。",
+                "undoCount": 0,
+                "message": "已进入真机模式 · 请点右上角「连接设备」接入机械臂",
             }
+
+        if kind == "nudge_xyz":
+            target = req.get("target", "left")
+            axis = int(req["axis"])
+            sign = 1 if int(req["sign"]) >= 0 else -1
+            step_mm = float(req.get("step_mm", 10.0))
+            speed = int(req.get("percent", 15))
+            if axis not in (0, 1, 2) or not (0.1 <= step_mm <= 200.0):
+                raise ValueError("平移参数超出范围")
+            sides = self._active_sides(target)
+            arms = self.arms
+            goals: dict[str, list[float]] = {}
+            for s in sides:
+                cur_q = arms[s]["q"]
+                pose = arms[s]["pose"]
+                cur_pose = [v / 1000.0 for v in pose[:3]] + [math.radians(v) for v in pose[3:]]
+                delta_sign = -sign if (target == "mirror" and s == "right" and axis == 0) else sign
+                target_pose = list(cur_pose)
+                target_pose[axis] += (delta_sign * step_mm) / 1000.0
+                goals[s] = solve_ik(cur_q, target_pose)
+            self._apply_joint_goals(goals, speed)
+            arrow = "+" if sign > 0 else "−"
+            return {
+                "undoCount": len(self._undo_stack),
+                "message": f"{self._target_label(target)} 平移 {arrow}{step_mm:g} mm ({AXIS_NAMES[axis]})",
+            }
+
+        if kind == "nudge_rpy":
+            target = req.get("target", "left")
+            axis = int(req["axis"])
+            sign = 1 if int(req["sign"]) >= 0 else -1
+            step_deg = float(req.get("step_deg", 5.0))
+            speed = int(req.get("percent", 15))
+            if axis not in (0, 1, 2) or not (0.1 <= step_deg <= 60.0):
+                raise ValueError("旋转参数超出范围")
+            sides = self._active_sides(target)
+            arms = self.arms
+            goals = {}
+            for s in sides:
+                cur_q = arms[s]["q"]
+                pose = arms[s]["pose"]
+                cur_pose = [v / 1000.0 for v in pose[:3]] + [math.radians(v) for v in pose[3:]]
+                delta_sign = -sign if (target == "mirror" and s == "right" and axis in (0, 2)) else sign
+                target_pose = list(cur_pose)
+                target_pose[3 + axis] += math.radians(delta_sign * step_deg)
+                goals[s] = solve_ik(cur_q, target_pose)
+            self._apply_joint_goals(goals, speed)
+            arrow = "+" if sign > 0 else "−"
+            return {
+                "undoCount": len(self._undo_stack),
+                "message": f"{self._target_label(target)} {RPY_NAMES[axis]} {arrow}{step_deg:g}°",
+            }
+
+        if kind == "nudge_joint":
+            target = req.get("target", "left")
+            joint = int(req["joint"])
+            sign = 1 if int(req["sign"]) >= 0 else -1
+            step_deg = float(req.get("step_deg", 5.0))
+            speed = int(req.get("percent", 15))
+            if not (1 <= joint <= 7) or not (0.05 <= step_deg <= 90.0):
+                raise ValueError("关节参数超出范围")
+            sides = self._active_sides(target)
+            arms = self.arms
+            goals = {}
+            for s in sides:
+                q = list(arms[s]["q"])
+                delta_sign = (sign * MIRROR_JOINT_SIGNS[joint - 1]) if (target == "mirror" and s == "right") else sign
+                q[joint - 1] += delta_sign * step_deg
+                goals[s] = q
+            self._apply_joint_goals(goals, speed)
+            arrow = "+" if sign > 0 else "−"
+            return {
+                "undoCount": len(self._undo_stack),
+                "message": f"{self._target_label(target)} J{joint} {arrow}{step_deg:g}°",
+            }
+
+        if kind == "stop":
+            held = []
+            if self.live:
+                for s, arm in self._live_arms.items():
+                    if arm.connected and arm.joints is not None:
+                        try:
+                            arm.move_j(arm.joints, speed=10, wait=False)
+                            held.append(SIDE[s])
+                        except Exception:
+                            pass
+                msg = f"已发送停止保持指令（{'、'.join(held)}）" if held else "无活跃实机连接"
+            else:
+                msg = "已停止（离线模式保持当前姿态）"
+            return {"undoCount": len(self._undo_stack), "message": msg}
+
+        if kind == "undo":
+            if not self._undo_stack:
+                raise ValueError("没有可撤销的上一步动作")
+            speed = int(req.get("percent", 15))
+            prev = self._undo_stack.pop()
+            self._apply_joint_goals(prev, speed, record_undo=False)
+            names = "、".join(SIDE[s] for s in prev)
+            return {"undoCount": len(self._undo_stack), "message": f"已撤销上一步（{names}）"}
+
+        if kind == "preset":
+            act = req.get("action", "go")
+            name = str(req.get("name") or "").strip()
+            if not name:
+                raise ValueError("请提供预设名称")
+            if act == "save":
+                arms = self.arms
+                left_q = list(arms["left"]["q"]) if "left" in arms else list(EXAMPLE["left"])
+                right_q = list(arms["right"]["q"]) if "right" in arms else list(EXAMPLE["right"])
+                self._presets[name] = {"left": left_q, "right": right_q}
+                _save_presets(self._presets)
+                return {
+                    "presets": list(self._presets.keys()),
+                    "undoCount": len(self._undo_stack),
+                    "message": f"已保存当前姿态为预设「{name}」",
+                }
+            if act == "delete":
+                if name in BUILTIN_PRESETS:
+                    raise ValueError("内置预设不可删除")
+                self._presets.pop(name, None)
+                _save_presets(self._presets)
+                return {
+                    "presets": list(self._presets.keys()),
+                    "undoCount": len(self._undo_stack),
+                    "message": f"已删除预设「{name}」",
+                }
+            if name not in self._presets:
+                raise ValueError(f"未找到预设「{name}」")
+            target = req.get("target", "both")
+            speed = int(req.get("percent", 15))
+            sides = self._active_sides(target)
+            goals = {s: list(self._presets[name][s]) for s in sides}
+            self._apply_joint_goals(goals, speed)
+            return {
+                "undoCount": len(self._undo_stack),
+                "message": f"{self._target_label(target)} 移动至「{name}」({speed}%)",
+            }
+
+        if kind == "power":
+            side = req.get("side")
+            enable = bool(req.get("enable"))
+            msg = self._set_power(side, enable)
+            return {"undoCount": len(self._undo_stack), "message": msg}
 
         if kind == "scan_usb":
             adapters = scan()
@@ -273,7 +509,7 @@ class Console:
                 "adapters": adapters,
                 "config": load_config(),
                 "connected": self.connected_sides(),
-                "message": f"扫描完成：发现 {len(adapters)} 个 gs_usb 适配器。",
+                "message": f"扫描完成：发现 {len(adapters)} 个 gs_usb 适配器",
             }
 
         if kind == "bind_usb":
@@ -284,10 +520,7 @@ class Console:
             cfg = load_config()
             cfg[side]["serial"] = serial
             save_config(cfg)
-            return {
-                "config": cfg,
-                "message": f"{SIDE[side]}已绑定序列号 {serial or '（空）'}",
-            }
+            return {"config": cfg, "message": f"{SIDE[side]}已绑定序列号 {serial or '（空）'}"}
 
         if kind == "connect":
             if not self.live or not self.allow_live:
@@ -295,8 +528,7 @@ class Console:
             side = req.get("side")
             serial = req.get("serial") or None
             targets = list(SIDES) if side == "all" else [side]
-            connected_msgs = []
-            errors = []
+            connected_msgs, errors = [], []
             cfg = load_config()
             for s in targets:
                 sn = serial if (len(targets) == 1 and serial) else (cfg[s]["serial"] or None)
@@ -308,7 +540,6 @@ class Console:
                 except Exception as exc:
                     errors.append(f"{SIDE[s]}: {exc}")
             if not connected_msgs and len(targets) > 1 and not errors:
-                # Try auto-connecting single plugged-in adapter to left arm
                 self.connect_arm("left", serial=None)
                 connected_msgs.append(f"左臂({self._live_arms['left'].serial})")
             if errors and not connected_msgs:
@@ -331,8 +562,8 @@ class Console:
             if type(enabled) is not bool:
                 raise ValueError("左肩显示修正仅支持开启或关闭")
             self.mount_corrected = enabled
-            text = "左肩安装方向已在预览中旋转 −90°" if enabled else "已恢复原始安装预览"
-            return {"message": text + "（仅改变画面，不影响控制）"}
+            text = "左肩安装预览已旋转 −90°" if enabled else "已恢复原始安装预览"
+            return {"message": text + "（仅影响显示）"}
 
         if kind == "view":
             v = req.get("view")
@@ -351,16 +582,14 @@ class Console:
         if action not in READS:
             preview = self.prepare(req["side"], cmd)
             if req.get("direct"):
-                return {"message": self.execute(), "command": cmd}
+                return {"message": self.execute(), "command": cmd, "undoCount": len(self._undo_stack)}
             return {"preview": preview}
 
-        # Read actions
         if not self.live:
             subject = "双臂" if ns.arm is None else SIDE[ns.arm]
             detail = f"{subject}固件（离线模式）" if action == "firmware" else f"离线状态 · {subject}"
             return {"message": detail, "command": cmd}
 
-        # In live mode, auto-connect if needed or read from persistent arm
         if action == "firmware":
             side = ns.arm or req["side"]
             if side not in self._live_arms or not self._live_arms[side].connected:

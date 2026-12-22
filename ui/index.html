@@ -3,51 +3,134 @@
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'none'; base-uri 'none'; form-action 'none'">
-<link rel="stylesheet" href="style.css"><title>NERO Control</title>
+<link rel="stylesheet" href="style.css"><title>NERO Control 遥控器</title>
 </head>
 <body>
 <header>
-  <div class="brand"><svg width="35" height="35" viewBox="0 0 36 36" fill="none"><rect width="36" height="36" rx="10" fill="#2464eb"/><path d="M9 26V10l18 16V10" stroke="white" stroke-width="4.4" stroke-linecap="round" stroke-linejoin="round"/><circle cx="27" cy="10" r="2.3" fill="#75f4da"/></svg><strong>NERO <span>Control</span></strong><i></i>双臂控制台</div>
-  <nav id="mode" class="switch"><button data-mode="sim" class="on"><i data-ico="box"></i>离线演练</button><button data-mode="live"><i data-ico="chip"></i>真机操控</button></nav>
-  <div class="toolbar"><button id="help" class="flat" title="操作说明"><i data-ico="help"></i>说明</button><button id="usb" class="line" hidden title="扫描并绑定 gs_usb 适配器"><i data-ico="chip"></i>连接设备</button><button id="read" class="line"><i data-ico="refresh"></i>刷新状态</button></div>
+  <div class="brand">
+    <svg width="32" height="32" viewBox="0 0 36 36" fill="none"><rect width="36" height="36" rx="10" fill="#2464eb"/><path d="M9 26V10l18 16V10" stroke="white" stroke-width="4.4" stroke-linecap="round" stroke-linejoin="round"/><circle cx="27" cy="10" r="2.3" fill="#75f4da"/></svg>
+    <strong>NERO <span>Remote</span></strong>
+    <span id="connPill" class="pill">离线演练</span>
+  </div>
+  <nav id="mode" class="switch" aria-label="运行模式">
+    <button data-mode="sim" aria-pressed="true"><i data-ico="box"></i>离线演练</button>
+    <button data-mode="live" aria-pressed="false"><i data-ico="chip"></i>真机操控</button>
+  </nav>
+  <div class="toolbar">
+    <button id="usb" class="line" hidden title="扫描并绑定 gs_usb 适配器"><i data-ico="chip"></i>连接设备</button>
+    <button id="powerBtn" class="line" title="电源使能、失能与回零（已与点动区隔离）"><i data-ico="power"></i>电源/使能</button>
+    <button id="settingsBtn" class="line" title="左肩预览修正、命令行与日志"><i data-ico="sliders"></i>设置</button>
+    <button id="helpBtn" class="flat" title="按键与操作说明"><i data-ico="help"></i>说明</button>
+  </div>
 </header>
-<div id="warning" hidden>真机实时长连接模式 · 请确认运动空间安全与硬件急停可用，失能前做好机械承托。</div>
+
 <main>
-  <section class="overview">
-    <div class="stage">
-      <img id="model" alt="双臂关节姿态模型" hidden>
+  <section class="visuals">
+    <div class="stage mainView">
+      <img id="model" alt="双臂主视角预览" hidden>
       <div id="empty">等待机械臂数据</div>
-      <div class="hud"><b><i data-ico="cube"></i>姿态预览</b><span id="source">关节模型</span></div>
-      <div class="views"><button data-view="iso" class="on">斜视</button><button data-view="front">正视</button><button data-view="top">俯视</button></div>
-      <button id="mount" type="button" aria-pressed="false" aria-label="左肩显示修正"
-              title="仅旋转蓝色左臂的三维安装座（−90°），不改变关节角或控制指令。">
-        <span class="mountText"><strong>左肩显示修正</strong><small id="mountDetail">仅预览 · 关闭</small></span>
-        <span class="mountSwitch" aria-hidden="true"></span>
-      </button>
-      <div class="axis"><svg viewBox="0 0 64 58"><g fill="none" stroke-width="1.7"><path d="M30 34V9" stroke="#7dbbff"/><path d="M30 34L8 39" stroke="#ff906d"/><path d="M30 34L50 44" stroke="#5ee3b2"/></g><circle cx="30" cy="34" r="2.5" fill="#d3e6fa"/><text x="1" y="44" fill="#ff9369">X</text><text x="51" y="50" fill="#67edbb">Y</text><text x="27" y="8" fill="#84bfff">Z</text></svg></div>
+      <div class="hud"><b><i data-ico="cube"></i>主视角</b><span id="source">离线模型</span></div>
+      <div class="views" role="group" aria-label="主视角切换">
+        <button data-view="iso" aria-pressed="true">斜视</button>
+        <button data-view="front" aria-pressed="false">正视</button>
+        <button data-view="top" aria-pressed="false">俯视</button>
+      </div>
+      <div class="axis"><svg viewBox="0 0 64 58"><g fill="none" stroke-width="1.8"><path d="M30 34V9" stroke="#7dbbff"/><path d="M30 34L8 39" stroke="#ff906d"/><path d="M30 34L50 44" stroke="#5ee3b2"/></g><circle cx="30" cy="34" r="2.5" fill="#d3e6fa"/><text x="1" y="44" fill="#ff9369">X</text><text x="51" y="50" fill="#67edbb">Y</text><text x="27" y="8" fill="#84bfff">Z</text></svg></div>
       <div class="legend"><span class="dot left"></span>左臂<span class="dot right"></span>右臂</div>
     </div>
-    <div class="pair" id="pair"></div>
-  </section>
-  <section class="panel control">
-    <div class="bar">
-      <div class="switch" id="side"><button data-side="left" class="on"><span class="dot left"></span>左臂</button><button data-side="right"><span class="dot right"></span>右臂</button></div>
-      <div class="buttons"><label class="directToggle" title="勾选后点击发送或 +/− 直接下发，跳过二次弹窗"><input type="checkbox" id="direct">直接执行</label><button id="drive" class="line"><i data-ico="power"></i>上使能</button></div>
+
+    <div class="orthoRow">
+      <div class="stage miniView">
+        <img id="modelTop" alt="俯视正交预览" hidden>
+        <span class="miniTag">俯视　→ +X　↑ +Y</span>
+      </div>
+      <div class="stage miniView">
+        <img id="modelFront" alt="正视正交预览" hidden>
+        <span class="miniTag">正视　→ +X　↑ +Z</span>
+      </div>
     </div>
-    <nav id="tabs"><button class="on" data-tab="joint"><i data-ico="sliders"></i>关节控制</button><button data-tab="position"><i data-ico="cross"></i>位置控制</button><button data-tab="text"><i data-ico="code"></i>指令输入</button></nav>
-    <div id="content"></div>
-    <div class="lower">
-      <div class="speed"><i data-ico="gauge"></i><span>运行速度</span><input aria-label="SDK 速度百分比" id="slider" type="range" min="1" max="100" value="10"><div class="percent"><input type="number" min="1" max="100" step="1" id="rate" aria-label="运行速度百分比" value="10">%</div></div>
-      <div class="sendrow"><button class="line" id="initial">回初始位</button><button class="line" id="zero">回零</button><button class="primary" id="send"><i data-ico="send"></i><span>发送关节目标</span></button></div>
+
+    <section class="panel readout">
+      <table aria-label="双臂末端与状态读数">
+        <thead>
+          <tr><th>机械臂</th><th>X (mm)</th><th>Y (mm)</th><th>Z (mm)</th><th>秩</th><th>使能</th><th>状态</th><th></th></tr>
+        </thead>
+        <tbody id="readoutBody"></tbody>
+      </table>
+    </section>
+  </section>
+
+  <aside class="panel remote" aria-label="双臂遥控器">
+    <div id="receipt" class="receipt ok" role="status">
+      <b id="receiptBadge">就绪</b>
+      <span id="receiptText">正在载入模型…</span>
     </div>
-  </section>
-  <section class="panel events">
-    <div class="bar"><h2><i data-ico="activity"></i>操作记录</h2><div class="buttons"><button class="flat" id="history">全部记录 <i data-ico="expand"></i></button><button class="flat" id="clear">清空显示</button></div></div>
-    <div id="log" role="log"></div>
-  </section>
+
+    <div class="switch targets" id="targets" role="group" aria-label="控制对象">
+      <button data-target="left" aria-pressed="true"><span class="dot left"></span>左臂</button>
+      <button data-target="right" aria-pressed="false"><span class="dot right"></span>右臂</button>
+      <button data-target="both" aria-pressed="false">双臂同向</button>
+      <button data-target="mirror" aria-pressed="false">左右镜像</button>
+    </div>
+
+    <div class="barRow">
+      <h3>平移步长</h3>
+      <div class="choices" id="distSteps" role="group" aria-label="平移步长">
+        <button data-dist="2" aria-pressed="false">2 mm</button>
+        <button data-dist="10" aria-pressed="true">10 mm</button>
+        <button data-dist="30" aria-pressed="false">30 mm</button>
+        <button data-dist="50" aria-pressed="false">50 mm</button>
+      </div>
+    </div>
+
+    <div class="dpad" role="group" aria-label="笛卡尔平移方向盘">
+      <button class="padBtn" data-act="xyz 1 1" aria-label="前移 +Y"><b>↑ 前移</b><small>+Y · W</small></button>
+      <button class="padBtn zBtn" data-act="xyz 2 1" aria-label="抬高 +Z"><b>⬆ 抬高</b><small>+Z · E</small></button>
+      <button class="padBtn" data-act="xyz 0 -1" aria-label="左移 -X"><b>← 左移</b><small>−X · A</small></button>
+      <button class="padBtn centerBtn" data-act="preset 初始位" aria-label="回初始位"><b>⌖ 初始位</b><small>安全姿态</small></button>
+      <button class="padBtn" data-act="xyz 0 1" aria-label="右移 +X"><b>右移 →</b><small>+X · D</small></button>
+      <button class="padBtn utilBtn" data-act="preset 准备位" aria-label="回准备位"><b>↺ 准备位</b><small>工作姿态</small></button>
+      <button class="padBtn" data-act="xyz 1 -1" aria-label="后移 -Y"><b>↓ 后移</b><small>−Y · S</small></button>
+      <button class="padBtn zBtn" data-act="xyz 2 -1" aria-label="降低 -Z"><b>⬇ 降低</b><small>−Z · Q</small></button>
+    </div>
+
+    <div class="barRow subHeader">
+      <div class="switch subTabs" id="subTabs" role="group" aria-label="辅助控制模式">
+        <button data-sub="rpy" aria-pressed="true">姿态旋转</button>
+        <button data-sub="joint" aria-pressed="false">单轴关节</button>
+        <button data-sub="preset" aria-pressed="false">预设位姿</button>
+      </div>
+      <div class="choices" id="degSteps" role="group" aria-label="角度步长">
+        <button data-deg="1" aria-pressed="false">1°</button>
+        <button data-deg="5" aria-pressed="true">5°</button>
+        <button data-deg="15" aria-pressed="false">15°</button>
+      </div>
+    </div>
+
+    <div id="subDeck" class="subDeck"></div>
+
+    <div class="barRow speedRow">
+      <h3>速度</h3>
+      <div class="choices" id="speedBtns" role="group" aria-label="速度档位">
+        <button data-speed="5" aria-pressed="false">5%</button>
+        <button data-speed="15" aria-pressed="true">15%</button>
+        <button data-speed="30" aria-pressed="false">30%</button>
+        <button data-speed="60" aria-pressed="false">60%</button>
+      </div>
+    </div>
+
+    <div class="bottomStop">
+      <button id="stopBtn" class="stopBtn" data-act="stop" aria-label="停止运动">⏹ 停止运动 <small>Space</small></button>
+      <button id="undoBtn" class="line undoBtn" data-act="undo" aria-label="撤销上一步" disabled>↩ 撤销上一步</button>
+    </div>
+  </aside>
 </main>
-<footer><span id="status">正在载入模型…</span><span>NERO Control 2.0　 /　常驻 gs_usb 驱动　 /　CAN 1 Mbit/s</span></footer>
-<dialog id="modal"><div class="bar"><h2 id="modalTitle"></h2><button class="flat" id="close" aria-label="关闭"><i data-ico="close"></i></button></div><div id="inside"></div><div class="buttons" id="confirm"><button class="line" id="back">取消</button><button class="primary" id="commit">提交</button></div></dialog>
+
+<dialog id="modal">
+  <div class="bar"><h2 id="modalTitle"></h2><button class="flat" id="closeModal" aria-label="关闭"><i data-ico="close"></i></button></div>
+  <div id="inside"></div>
+</dialog>
+
 <script src="app.js"></script>
 </body>
 </html>

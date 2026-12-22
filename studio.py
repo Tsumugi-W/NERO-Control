@@ -1,4 +1,4 @@
-"""Launch the local WebKit panel with live-streaming telemetry."""
+"""Launch the local WebKit panel with live-streaming multi-view telemetry."""
 from __future__ import annotations
 
 import argparse
@@ -18,7 +18,7 @@ from console.controller import Console, SIDES
 
 os.environ["MUJOCO_GL"] = "disable"
 FROZEN = getattr(sys, "frozen", False)
-from console.model import picture
+from console.model import EXAMPLE, picture
 
 
 def build_panel(folder: str | Path) -> Path:
@@ -36,23 +36,19 @@ def build_panel(folder: str | Path) -> Path:
     return path
 
 
-def _render_key(arms: dict, view: str, mount_corrected: bool):
-    # Quantize to 0.05 deg for rendering cache so tiny encoder noise doesn't re-render constantly.
+def _pose_key(arms: dict, mount_corrected: bool):
     qs = []
     for s in SIDES:
         row = arms.get(s)
-        if row is None:
-            qs.append(None)
-        else:
-            qs.append(tuple(round(v * 20) / 20 for v in row["q"]))
-    return (tuple(qs), view, mount_corrected)
+        qs.append(None if row is None else tuple(round(v * 20) / 20 for v in row["q"]))
+    return (tuple(qs), mount_corrected)
 
 
 def run(capture: str | None = None) -> int:
     controller = Console(allow_live=(capture is None))
     io_lock = threading.Lock()
     stop_push = threading.Event()
-    state = {"prev_image_key": None}
+    cache = {"main_key": None, "pose_key": None}
 
     def emit(child, response: dict, *, is_push: bool = False) -> None:
         arms = controller.arms
@@ -65,35 +61,38 @@ def run(capture: str | None = None) -> int:
         )
         if is_push:
             response["push"] = True
+
         raw_qs = tuple(tuple(arms[s]["q"]) if s in arms else None for s in SIDES)
-        image_key = _render_key(arms, controller.view, controller.mount_corrected)
-        if None in raw_qs:
-            # Even if only one arm is connected in live mode, render it using default pose for the other side
-            if any(q is not None for q in raw_qs):
-                from console.model import EXAMPLE
-                filled = tuple(q if q is not None else tuple(EXAMPLE[s]) for s, q in zip(SIDES, raw_qs))
-                if state["prev_image_key"] != image_key:
-                    try:
-                        response["image"] = base64.b64encode(
-                            picture(*filled, controller.view, controller.mount_corrected)
-                        ).decode("ascii")
-                        state["prev_image_key"] = image_key
-                    except Exception as exc:
-                        response.update(image=None, renderError=str(exc))
-                        state["prev_image_key"] = None
-            else:
-                state["prev_image_key"] = None
-                response["image"] = None
-        elif state["prev_image_key"] != image_key:
-            try:
-                raw = picture(*raw_qs, controller.view, controller.mount_corrected)
-                response["image"] = base64.b64encode(raw).decode("ascii")
-                state["prev_image_key"] = image_key
-            except Exception as exc:
-                if capture:
-                    traceback.print_exc()
-                response.update(image=None, renderError=str(exc))
-                state["prev_image_key"] = None
+        pose_k = _pose_key(arms, controller.mount_corrected)
+        main_k = (pose_k, controller.view)
+
+        if not any(q is not None for q in raw_qs):
+            cache["main_key"] = None
+            cache["pose_key"] = None
+            response["image"] = None
+            response["imageTop"] = None
+            response["imageFront"] = None
+        else:
+            filled = tuple(q if q is not None else tuple(EXAMPLE[s]) for s, q in zip(SIDES, raw_qs))
+            if cache["main_key"] != main_k:
+                try:
+                    raw = picture(*filled, controller.view, controller.mount_corrected, 1000, 560)
+                    response["image"] = base64.b64encode(raw).decode("ascii")
+                    cache["main_key"] = main_k
+                except Exception as exc:
+                    if capture:
+                        traceback.print_exc()
+                    response.update(image=None, renderError=str(exc))
+                    cache["main_key"] = None
+            if cache["pose_key"] != pose_k:
+                try:
+                    top_raw = picture(*filled, "top", controller.mount_corrected, 500, 280)
+                    front_raw = picture(*filled, "front", controller.mount_corrected, 500, 280)
+                    response["imageTop"] = base64.b64encode(top_raw).decode("ascii")
+                    response["imageFront"] = base64.b64encode(front_raw).decode("ascii")
+                    cache["pose_key"] = pose_k
+                except Exception:
+                    cache["pose_key"] = None
 
         payload = json.dumps(response, allow_nan=False) + "\n"
         with io_lock:
@@ -150,10 +149,11 @@ def check_package() -> None:
     sim = Console(allow_live=False)
     q = tuple(tuple(sim.arms[s]["q"]) for s in SIDES)
     assert picture(*q).startswith(b"\x89PNG")
+    assert picture(*q, view="top", width=500, height=280).startswith(b"\x89PNG")
     assert picture(*q, mount_corrected=True) != picture(*q)
     lib = load_driver()
     assert lib.gsusb_timing_test() == 0
-    print("OFFLINE CHECK PASS (MuJoCo render + gsusb_mac.dylib + timing)")
+    print("OFFLINE CHECK PASS (MuJoCo multi-view render + gsusb_mac.dylib + timing)")
 
 
 if __name__ == "__main__":

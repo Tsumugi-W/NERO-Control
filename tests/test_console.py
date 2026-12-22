@@ -55,6 +55,35 @@ class ConsoleAndApiTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             c.handle({"kind": "mode", "mode": "live"})
 
+    def test_remote_nudge_mirror_undo_and_stop(self):
+        c = Console(allow_live=False)
+        z0 = c.arms["left"]["pose"][2]
+        c.handle({"kind": "nudge_xyz", "target": "left", "axis": 2, "sign": 1, "step_mm": 10, "percent": 15})
+        self.assertAlmostEqual(c.arms["left"]["pose"][2], z0 + 10.0, delta=0.5)
+
+        # Mirror X moves left +X and right -X simultaneously
+        lx0, rx0 = c.arms["left"]["pose"][0], c.arms["right"]["pose"][0]
+        c.handle({"kind": "nudge_xyz", "target": "mirror", "axis": 0, "sign": 1, "step_mm": 10, "percent": 15})
+        self.assertAlmostEqual(c.arms["left"]["pose"][0], lx0 + 10.0, delta=0.5)
+        self.assertAlmostEqual(c.arms["right"]["pose"][0], rx0 - 10.0, delta=0.5)
+
+        # Undo restores both arms to before mirror move
+        c.handle({"kind": "undo", "percent": 15})
+        self.assertAlmostEqual(c.arms["left"]["pose"][0], lx0, delta=0.1)
+        self.assertAlmostEqual(c.arms["right"]["pose"][0], rx0, delta=0.1)
+
+        # Joint jog and RPY nudge
+        j1 = c.arms["left"]["q"][0]
+        c.handle({"kind": "nudge_joint", "target": "left", "joint": 1, "sign": 1, "step_deg": 5, "percent": 15})
+        self.assertAlmostEqual(c.arms["left"]["q"][0], j1 + 5.0, delta=0.01)
+        c.handle({"kind": "nudge_rpy", "target": "left", "axis": 2, "sign": 1, "step_deg": 5, "percent": 15})
+
+        # Preset and stop
+        c.handle({"kind": "preset", "action": "go", "name": "初始位", "target": "both", "percent": 15})
+        self.assertEqual(c.arms["left"]["q"], [0.0, 2.0, 2.0, 2.0, 2.0, 0.0, 0.0])
+        resp = c.handle({"kind": "stop"})
+        self.assertIn("停止", resp["message"])
+
     def test_cli_parse_supports_new_and_legacy_flags(self):
         ns = parse_cli("joints", ["--arm", "left", "--joint", "1", "--delta-deg", "5", "--percent", "20", "--no-wait"])
         self.assertEqual((ns.arm, ns.joint, ns.delta_deg, ns.percent, ns.no_wait), ("left", 1, 5.0, 20, True))
