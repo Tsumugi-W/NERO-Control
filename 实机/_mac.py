@@ -1,8 +1,12 @@
-"""Use the project's pinned SDK and native Mac USB transport."""
+"""Shared entrypoint for 实机/nero_*.py scripts."""
 from pathlib import Path
 import sys
 
-PROJECT = Path(__file__).resolve().parents[1] / "core"
-sys.path.insert(0, str(PROJECT))
+CORE = Path(__file__).resolve().parents[1] / "core"
+if str(CORE) not in sys.path:
+    sys.path.insert(0, str(CORE))
 
-from diagnostics.operator_sdk import NeroArm, main, status
+from nero.arm import DualArm, NeroArm
+from nero.cli import main, status
+
+__all__ = ["NeroArm", "DualArm", "main", "status"]

@@ -1,6 +1,2 @@
-numpy==2.3.5
-python-can==4.6.1
-typing_extensions==4.16.0
-wrapt==1.17.3
-packaging==26.4
-mujoco==3.3.7
+numpy>=1.26
+mujoco>=3.0

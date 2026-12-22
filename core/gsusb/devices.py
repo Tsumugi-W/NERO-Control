@@ -1,111 +1,107 @@
-"""Serial-first identification. ioreg only, no USB/CAN device open."""
-import datetime
+"""Simple gs_usb device discovery and arm serial configuration.
+
+No hardcoded serials, no USB locationID lock, no mandatory chassis adapter.
+"""
+from __future__ import annotations
+
 import json
+import os
+from pathlib import Path
 import re
 import subprocess
 import sys
-import time
-from pathlib import Path
-from nero_rua.feedback import INSTALLED, USER_DIR
-from gsusb.usb_profiles import ROLES, SERIALS, USBLayout, match_layout
+import tempfile
 
-HERE = Path(__file__).resolve().parent
-LOGS = (USER_DIR/"logs" if INSTALLED or getattr(sys,"frozen",False)
-        else HERE.parents[1]/"runtime/logs")
-CONFIG = HERE / "adapters.json"
+from .bus import list_adapters
 
-
-def scan():
-    tree = subprocess.check_output(["/usr/sbin/ioreg", "-p", "IOUSB", "-l", "-w", "0"],
-                                   text=True, timeout=4)
-    devices = {}
-    for block in re.split(r"(?m)^.*?\+-o ", tree)[1:]:
-        props = dict(re.findall(r'"([^"]+)" = ("[^"]*"|\d+)', block))
-        if (props.get("idVendor"), props.get("idProduct")) != ("7504", "24687"):
-            continue
-        sn = props.get("USB Serial Number", "").strip('"')
-        if not sn or sn in devices:
-            raise ValueError("适配器缺少序列号或存在重复序列号")
-        devices[sn] = "%08x" % int(props["locationID"])
-    return dict(sorted(devices.items()))
+ROOT = Path(__file__).resolve().parents[2]
+USER_DIR = Path.home() / "Library/Application Support/NERO-Control"
+INSTALLED = Path(__file__).resolve().parents[2].name == "nero_control"
+CONFIG_PATH = (USER_DIR if (INSTALLED or getattr(sys, "frozen", False)) else ROOT / "config") / "arms.json"
+DEFAULT_CONFIG = ROOT / "config/arms.json"
+DEFAULT_BITRATE = 1_000_000
+ROLES = {"left": "左臂", "right": "右臂"}
 
 
-def watch(seconds):
-    last = None
-    start = time.monotonic()
-    log = LOGS / datetime.datetime.now().strftime("MAP-%Y%m%d-%H%M%S.jsonl")
-    print(log, flush=True)
-    with log.open("x") as stream:
-        while time.monotonic() - start < seconds:
-            current = scan()
-            if current != last:
-                entry = json.dumps(dict(at=datetime.datetime.now().astimezone().isoformat(),
-                                        devices=current))
-                print(entry, file=stream, flush=True)
-                print(entry, flush=True)
-                last = current
-            time.sleep(.5)
+def scan() -> list[dict[str, str]]:
+    """Return all connected gs_usb adapters as [{'serial': ..., 'location': ...}]."""
+    try:
+        return sorted(list_adapters(), key=lambda x: (x.get("serial", ""), x.get("location", "")))
+    except Exception:
+        # Fallback to ioreg if the native driver cannot be loaded.
+        tree = subprocess.check_output(["/usr/sbin/ioreg", "-p", "IOUSB", "-l", "-w", "0"], text=True, timeout=4)
+        found = []
+        for block in re.split(r"(?m)^.*?\+-o ", tree)[1:]:
+            props = dict(re.findall(r'"([^"]+)" = ("[^"]*"|\d+)', block))
+            if (props.get("idVendor"), props.get("idProduct")) != ("7504", "24687"):
+                continue
+            sn = props.get("USB Serial Number", "").strip('"')
+            loc = "%08x" % int(props["locationID"]) if "locationID" in props else ""
+            found.append({"serial": sn, "location": loc})
+        return sorted(found, key=lambda x: (x["serial"], x["location"]))
 
 
-if __name__ == "__main__":
-    if sys.argv[1:]==["watch"]:
-        watch(600)
-    else:
-        print(scan())
-
-
-def registered(path=CONFIG):
-    def unique(items):
-        d = dict(items)
-        if len(d) != len(items):
-            raise ValueError("重复的配置键")
-        return d
-    config = json.loads(path.read_text(), object_pairs_hook=unique)
-    roles = {}
-    for sn, item in config.items():
-        role = item["role"]
-        if not re.fullmatch("[A-F0-9]{24}", sn) or not re.fullmatch("[a-f0-9]{8}", item["location"]):
-            raise ValueError("无效 USB 标识")
-        if role not in ROLES or role in roles:
-            raise ValueError("角色未知或重复")
-        if role != "base" and item["bitrate"] != 1_000_000:
-            raise ValueError("机械臂位率不匹配")
-        if role == "base" and item["bitrate"] is not None and (
-            item["bitrate"] not in (125000,250000,500000,1000000) or
-            not all(item.get(k) for k in ("model","protocol","wiring_verified"))):
-            raise ValueError("缺少底盘型号、协议或接线依据")
-        if sn != SERIALS[role] or any(item.get(profile.field) != profile.paths[role] for profile in USBLayout):
-            raise ValueError("三路 USB 布局登记表与程序内置绑定不符，请使用完整的发行包")
-        roles[role] = dict(item,serial=sn)
-    if set(roles) != set(ROLES) or len({r["location"] for r in roles.values()}) != 3:
-        raise ValueError("登记不完整或 USB 位置冲突")
-    return roles
-
-
-def inventory():
-    devices = scan()
-    result = registered()
-    for r in result.values():
-        actual = devices.get(r["serial"])
-        r.update(actual_location=actual, usb="missing" if actual is None else
-                 "matched" if actual == r["location"] else "moved")
+def load_config(path: Path = CONFIG_PATH) -> dict[str, dict]:
+    """Load arm bindings from config/arms.json (falls back to empty bindings)."""
+    result = {
+        "left": {"serial": "", "bitrate": DEFAULT_BITRATE, "speed_percent": 10},
+        "right": {"serial": "", "bitrate": DEFAULT_BITRATE, "speed_percent": 10},
+    }
+    target = path if path.is_file() else (DEFAULT_CONFIG if DEFAULT_CONFIG.is_file() else None)
+    if target is None:
+        return result
+    data = json.loads(target.read_text(encoding="utf-8"))
+    for side in ("left", "right"):
+        if isinstance(data.get(side), dict):
+            entry = data[side]
+            result[side]["serial"] = str(entry.get("serial") or "").strip()
+            result[side]["bitrate"] = int(entry.get("bitrate") or DEFAULT_BITRATE)
+            spd = entry.get("speed_percent", 10)
+            if isinstance(spd, int) and 1 <= spd <= 100:
+                result[side]["speed_percent"] = spd
     return result
 
 
-def receive_profile(ports):
-    """Resolve one complete operator layout; never fall back to the old bench recording."""
-    profile = match_layout(ports)
-    if not all(p.get("usb") == "moved" and p.get("location") != p["actual_location"]
-               for p in ports.values()):
-        raise ValueError("三路 USB 布局的示例记录与端口信息不一致")
-    return {r:dict(p, prior_location=p["location"], location=profile.paths[r],
-                   usb="matched", binding=profile.key) for r,p in ports.items()}
+def save_config(cfg: dict[str, dict], path: Path = CONFIG_PATH) -> Path:
+    """Atomically save arm bindings to config/arms.json."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    clean = {}
+    for side in ("left", "right"):
+        entry = cfg.get(side, {})
+        clean[side] = {
+            "serial": str(entry.get("serial") or "").strip(),
+            "bitrate": int(entry.get("bitrate") or DEFAULT_BITRATE),
+            "speed_percent": int(entry.get("speed_percent") or 10),
+        }
+    with tempfile.NamedTemporaryFile("w", dir=path.parent, delete=False, encoding="utf-8") as f:
+        json.dump(clean, f, ensure_ascii=False, indent=2)
+        f.write("\n")
+        tmp = f.name
+    os.replace(tmp, path)
+    return path
 
 
-def active_profile(ports):
-    """Check the normalized view again before binding native code or a UI snapshot."""
-    profile = match_layout(ports)
-    if not all(p.get("binding") == profile.key and p.get("usb") == "matched"
-               and p.get("location") == profile.paths[r] for r,p in ports.items()):
-        raise ValueError("三路 USB 布局在检查期间变化，请重新读取")
-    return profile
+def resolve_serial(side: str, serial: str | None = None, *, config_path: Path = CONFIG_PATH) -> tuple[str, int]:
+    """Resolve the USB serial and bitrate for a given arm side.
+
+    Priority:
+    1. Explicit ``serial`` argument
+    2. Configured ``serial`` in ``arms.json``
+    3. If exactly one gs_usb adapter is plugged in, auto-select it for convenience
+    """
+    if side not in ROLES:
+        raise ValueError("机械臂侧别必须为 left 或 right")
+    cfg = load_config(config_path)
+    bitrate = cfg[side]["bitrate"]
+    if serial:
+        return serial.strip(), bitrate
+    configured = cfg[side]["serial"]
+    if configured:
+        return configured, bitrate
+    attached = scan()
+    if len(attached) == 1 and attached[0]["serial"]:
+        return attached[0]["serial"], bitrate
+    if not attached:
+        raise RuntimeError(f"未检测到 gs_usb 适配器，也未配置 {ROLES[side]} 序列号")
+    serials = ", ".join(a["serial"] for a in attached)
+    raise RuntimeError(f"检测到多个 gs_usb 适配器 ({serials})，请指定 --serial 或在配置中绑定 {ROLES[side]} 序列号")

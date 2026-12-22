@@ -3,15 +3,15 @@ import base64, json, sys, tempfile, shutil, subprocess, threading
 from pathlib import Path
 root=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(root))
-from console.controller import Console,example
+from console.controller import Console, _sim_card
 from console.model import picture
-from tests.test_mount import LEFT,RIGHT
-app=root/"dist/NERO Control.app/Contents"
-ui=app/"Resources/ui"
-target=Path(sys.argv[1]).resolve()
-panel=app/"Frameworks/native/NERO Panel"
-sim=Console(allow_live=False)
-sim.sim={s:example(s,q,enabled=False) for s,q in (("left",LEFT),("right",RIGHT))}
+from tests.test_mount import LEFT, RIGHT
+app = root / "dist/NERO Control.app/Contents"
+ui = app / "Resources/ui"
+target = Path(sys.argv[1]).resolve()
+panel = app / "Frameworks/native/NERO Panel"
+sim = Console(allow_live=False)
+sim.sim = {s: _sim_card(s, q, enabled=False) for s, q in (("left", LEFT), ("right", RIGHT))}
 with tempfile.TemporaryDirectory() as tmp:
     folder=Path(tmp)/"ui"
     shutil.copytree(ui,folder)

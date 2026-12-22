@@ -9,18 +9,18 @@
 <header>
   <div class="brand"><svg width="35" height="35" viewBox="0 0 36 36" fill="none"><rect width="36" height="36" rx="10" fill="#2464eb"/><path d="M9 26V10l18 16V10" stroke="white" stroke-width="4.4" stroke-linecap="round" stroke-linejoin="round"/><circle cx="27" cy="10" r="2.3" fill="#75f4da"/></svg><strong>NERO <span>Control</span></strong><i></i>双臂控制台</div>
   <nav id="mode" class="switch"><button data-mode="sim" class="on"><i data-ico="box"></i>离线演练</button><button data-mode="live"><i data-ico="chip"></i>真机操控</button></nav>
-  <div class="toolbar"><button id="help" class="flat" title="操作说明"><i data-ico="help"></i>说明</button><button id="usb" class="line" hidden title="核对三路示例绑定，不打开 CAN"><i data-ico="chip"></i>检查 USB</button><button id="read" class="line"><i data-ico="refresh"></i>读取双臂</button></div>
+  <div class="toolbar"><button id="help" class="flat" title="操作说明"><i data-ico="help"></i>说明</button><button id="usb" class="line" hidden title="扫描并绑定 gs_usb 适配器"><i data-ico="chip"></i>连接设备</button><button id="read" class="line"><i data-ico="refresh"></i>刷新状态</button></div>
 </header>
-<div id="warning" hidden>公开版使用示例绑定　确保工作区隔离、独立硬件急停可用。失能前须有机械承托，严禁用手接臂。关闭窗口不能停机。</div>
+<div id="warning" hidden>真机实时长连接模式 · 请确认运动空间安全与硬件急停可用，失能前做好机械承托。</div>
 <main>
   <section class="overview">
     <div class="stage">
       <img id="model" alt="双臂关节姿态模型" hidden>
-      <div id="empty">等待双臂数据</div>
+      <div id="empty">等待机械臂数据</div>
       <div class="hud"><b><i data-ico="cube"></i>姿态预览</b><span id="source">关节模型</span></div>
       <div class="views"><button data-view="iso" class="on">斜视</button><button data-view="front">正视</button><button data-view="top">俯视</button></div>
       <button id="mount" type="button" aria-pressed="false" aria-label="左肩显示修正"
-              title="仅旋转蓝色左臂的三维安装座。按下垂姿态估计为 −90°，不改变关节角或实机指令。">
+              title="仅旋转蓝色左臂的三维安装座（−90°），不改变关节角或控制指令。">
         <span class="mountText"><strong>左肩显示修正</strong><small id="mountDetail">仅预览 · 关闭</small></span>
         <span class="mountSwitch" aria-hidden="true"></span>
       </button>
@@ -32,12 +32,12 @@
   <section class="panel control">
     <div class="bar">
       <div class="switch" id="side"><button data-side="left" class="on"><span class="dot left"></span>左臂</button><button data-side="right"><span class="dot right"></span>右臂</button></div>
-      <div class="buttons"><button class="line" id="refresh"><i data-ico="refresh"></i>读状态</button><button id="drive" class="line"><i data-ico="power"></i>上使能</button></div>
+      <div class="buttons"><label class="directToggle" title="勾选后点击发送或 +/− 直接下发，跳过二次弹窗"><input type="checkbox" id="direct">直接执行</label><button id="drive" class="line"><i data-ico="power"></i>上使能</button></div>
     </div>
     <nav id="tabs"><button class="on" data-tab="joint"><i data-ico="sliders"></i>关节控制</button><button data-tab="position"><i data-ico="cross"></i>位置控制</button><button data-tab="text"><i data-ico="code"></i>指令输入</button></nav>
     <div id="content"></div>
     <div class="lower">
-      <div class="speed"><i data-ico="gauge"></i><span>运行速度</span><input aria-label="SDK 速度百分比" id="slider" type="range" min="1" max="100" value="1"><div class="percent"><input type="number" min="1" max="100" step="1" id="rate" aria-label="运行速度百分比" value="1">%</div></div>
+      <div class="speed"><i data-ico="gauge"></i><span>运行速度</span><input aria-label="SDK 速度百分比" id="slider" type="range" min="1" max="100" value="10"><div class="percent"><input type="number" min="1" max="100" step="1" id="rate" aria-label="运行速度百分比" value="10">%</div></div>
       <div class="sendrow"><button class="line" id="initial">回初始位</button><button class="line" id="zero">回零</button><button class="primary" id="send"><i data-ico="send"></i><span>发送关节目标</span></button></div>
     </div>
   </section>
@@ -46,7 +46,7 @@
     <div id="log" role="log"></div>
   </section>
 </main>
-<footer><span id="status">正在载入模型…</span><span>NERO Control 1.0.3　 /　示例配置　 /　pyAgxArm 1.0.0　 /　NERO V121　 /　CAN 1 Mbit/s</span></footer>
+<footer><span id="status">正在载入模型…</span><span>NERO Control 2.0　 /　常驻 gs_usb 驱动　 /　CAN 1 Mbit/s</span></footer>
 <dialog id="modal"><div class="bar"><h2 id="modalTitle"></h2><button class="flat" id="close" aria-label="关闭"><i data-ico="close"></i></button></div><div id="inside"></div><div class="buttons" id="confirm"><button class="line" id="back">取消</button><button class="primary" id="commit">提交</button></div></dialog>
 <script src="app.js"></script>
 </body>

@@ -1,0 +1,12 @@
+{
+  "left": {
+    "serial": "",
+    "bitrate": 1000000,
+    "speed_percent": 10
+  },
+  "right": {
+    "serial": "",
+    "bitrate": 1000000,
+    "speed_percent": 10
+  }
+}
