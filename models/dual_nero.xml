@@ -1,0 +1,120 @@
+<mujoco model="Dual NERO display stand">
+  <compiler angle="radian" autolimits="true" />
+  <asset>
+    <mesh name="base_link" file="../vendor/nero/meshes/base_link.stl" inertia="shell" />
+    <mesh name="link1" file="../vendor/nero/meshes/link1.stl" inertia="shell" />
+    <mesh name="link2" file="../vendor/nero/meshes/link2.stl" inertia="shell" />
+    <mesh name="link3" file="../vendor/nero/meshes/link3.stl" inertia="shell" />
+    <mesh name="link4" file="../vendor/nero/meshes/link4.stl" inertia="shell" />
+    <mesh name="link5" file="../vendor/nero/meshes/link5.stl" inertia="shell" />
+    <mesh name="link6" file="../vendor/nero/meshes/link6.stl" inertia="shell" />
+    <mesh name="link7" file="../vendor/nero/meshes/link7.stl" inertia="shell" />
+    <mesh name="chassis" vertex="0.17 0.19 -0.0475 -0.17 0.19 -0.0475 -0.21 0.15 -0.0475 -0.21 -0.15 -0.0475 -0.17 -0.19 -0.0475 0.17 -0.19 -0.0475 0.21 -0.15 -0.0475 0.21 0.15 -0.0475 0.17 0.19 0.0475 -0.17 0.19 0.0475 -0.21 0.15 0.0475 -0.21 -0.15 0.0475 -0.17 -0.19 0.0475 0.17 -0.19 0.0475 0.21 -0.15 0.0475 0.21 0.15 0.0475" />
+    <mesh name="foot" vertex="0.16 0.18 -0.0275 -0.16 0.18 -0.0275 -0.195 0.145 -0.0275 -0.195 -0.145 -0.0275 -0.16 -0.18 -0.0275 0.16 -0.18 -0.0275 0.195 -0.145 -0.0275 0.195 0.145 -0.0275 0.16 0.18 0.0275 -0.16 0.18 0.0275 -0.195 0.145 0.0275 -0.195 -0.145 0.0275 -0.16 -0.18 0.0275 0.16 -0.18 0.0275 0.195 -0.145 0.0275 0.195 0.145 0.0275" />
+    <mesh name="mast" vertex="0.057 0.0625 -0.56 -0.057 0.0625 -0.56 -0.071 0.0485 -0.56 -0.071 -0.0485 -0.56 -0.057 -0.0625 -0.56 0.057 -0.0625 -0.56 0.071 -0.0485 -0.56 0.071 0.0485 -0.56 0.057 0.0625 0.56 -0.057 0.0625 0.56 -0.071 0.0485 0.56 -0.071 -0.0485 0.56 -0.057 -0.0625 0.56 0.057 -0.0625 0.56 0.071 -0.0485 0.56 0.071 0.0485 0.56" />
+    <mesh name="track" vertex="0.0405 0.01 -0.495 -0.0405 0.01 -0.495 -0.0475 0.003 -0.495 -0.0475 -0.003 -0.495 -0.0405 -0.01 -0.495 0.0405 -0.01 -0.495 0.0475 -0.003 -0.495 0.0475 0.003 -0.495 0.0405 0.01 0.495 -0.0405 0.01 0.495 -0.0475 0.003 0.495 -0.0475 -0.003 0.495 -0.0405 -0.01 0.495 0.0405 -0.01 0.495 0.0475 -0.003 0.495 0.0475 0.003 0.495" />
+    <mesh name="carrier" vertex="0.113 0.0675 -0.052 -0.113 0.0675 -0.052 -0.13 0.0505 -0.052 -0.13 -0.0505 -0.052 -0.113 -0.0675 -0.052 0.113 -0.0675 -0.052 0.13 -0.0505 -0.052 0.13 0.0505 -0.052 0.113 0.0675 0.052 -0.113 0.0675 0.052 -0.13 0.0505 0.052 -0.13 -0.0505 0.052 -0.113 -0.0675 0.052 0.113 -0.0675 0.052 0.13 -0.0505 0.052 0.13 0.0505 0.052" />
+    <mesh name="collar" vertex="0.065 0.07 -0.05 -0.065 0.07 -0.05 -0.08 0.055 -0.05 -0.08 -0.055 -0.05 -0.065 -0.07 -0.05 0.065 -0.07 -0.05 0.08 -0.055 -0.05 0.08 0.055 -0.05 0.065 0.07 0.05 -0.065 0.07 0.05 -0.08 0.055 0.05 -0.08 -0.055 0.05 -0.065 -0.07 0.05 0.065 -0.07 0.05 0.08 -0.055 0.05 0.08 0.055 0.05" />
+    <mesh name="wrist" vertex="0.013 0.0235 -0.016 -0.013 0.0235 -0.016 -0.019 0.0175 -0.016 -0.019 -0.0175 -0.016 -0.013 -0.0235 -0.016 0.013 -0.0235 -0.016 0.019 -0.0175 -0.016 0.019 0.0175 -0.016 0.013 0.0235 0.016 -0.013 0.0235 0.016 -0.019 0.0175 0.016 -0.019 -0.0175 0.016 -0.013 -0.0235 0.016 0.013 -0.0235 0.016 0.019 -0.0175 0.016 0.019 0.0175 0.016" />
+    <mesh name="gripper" vertex="0.024 0.0375 -0.031 -0.024 0.0375 -0.031 -0.033 0.0285 -0.031 -0.033 -0.0285 -0.031 -0.024 -0.0375 -0.031 0.024 -0.0375 -0.031 0.033 -0.0285 -0.031 0.033 0.0285 -0.031 0.024 0.0375 0.031 -0.024 0.0375 0.031 -0.033 0.0285 0.031 -0.033 -0.0285 0.031 -0.024 -0.0375 0.031 0.024 -0.0375 0.031 0.033 -0.0285 0.031 0.033 0.0285 0.031" />
+    <mesh name="jaw" vertex="0.0405 0.0095 -0.007 -0.0405 0.0095 -0.007 -0.0435 0.0065 -0.007 -0.0435 -0.0065 -0.007 -0.0405 -0.0095 -0.007 0.0405 -0.0095 -0.007 0.0435 -0.0065 -0.007 0.0435 0.0065 -0.007 0.0405 0.0095 0.007 -0.0405 0.0095 0.007 -0.0435 0.0065 0.007 -0.0435 -0.0065 0.007 -0.0405 -0.0095 0.007 0.0405 -0.0095 0.007 0.0435 -0.0065 0.007 0.0435 0.0065 0.007" />
+    <mesh name="pad" vertex="0.0155 0.01 -0.002 -0.0155 0.01 -0.002 -0.0165 0.009 -0.002 -0.0165 -0.009 -0.002 -0.0155 -0.01 -0.002 0.0155 -0.01 -0.002 0.0165 -0.009 -0.002 0.0165 0.009 -0.002 0.0155 0.01 0.002 -0.0155 0.01 0.002 -0.0165 0.009 0.002 -0.0165 -0.009 0.002 -0.0155 -0.01 0.002 0.0155 -0.01 0.002 0.0165 -0.009 0.002 0.0165 0.009 0.002" />
+  </asset>
+  <worldbody>
+    <camera name="overview" pos="0 3 1" fovy="24" />
+    <geom type="mesh" mesh="foot" pos="0 0 0.03" group="1" contype="0" conaffinity="0" density="500" rgba=".47 .53 .6 1" />
+    <geom type="mesh" mesh="chassis" pos="0 0 0.1" group="1" contype="0" conaffinity="0" density="500" rgba=".47 .53 .6 1" />
+    <geom type="mesh" mesh="mast" pos="0 0 0.708" group="1" contype="0" conaffinity="0" density="500" rgba=".47 .53 .6 1" />
+    <geom type="mesh" mesh="track" pos="0 0.063 0.705" group="1" contype="0" conaffinity="0" density="500" rgba=".47 .53 .6 1" />
+    <geom type="mesh" mesh="collar" pos="0 0 1.26" group="1" contype="0" conaffinity="0" density="500" rgba=".47 .53 .6 1" />
+    <geom type="mesh" mesh="carrier" pos="0 0.107 1.32" group="1" contype="0" conaffinity="0" density="500" rgba=".47 .53 .6 1" />
+    <body name="left_base_link" pos="-0.13 0.107 1.32" quat="0.707106781187 0 -0.707106781187 0">
+      <geom type="mesh" mesh="base_link" pos="0 0 0" group="1" contype="0" conaffinity="0" density="500" rgba=".47 .53 .6 1" />
+      <body name="left_link1" pos="0 0 0.138" quat="1 0 0 0">
+        <joint name="left_joint1" type="hinge" axis="0 0 1" range="-2.70526 2.70526" ref="0" />
+        <geom type="mesh" mesh="link1" pos="0 0 0" group="1" contype="0" conaffinity="0" density="500" rgba=".47 .53 .6 1" />
+        <body name="left_link2" pos="0 0 0" quat="0.5 0.5 0.5 -0.5">
+          <joint name="left_joint2" type="hinge" axis="0 0 1" range="-1.74 1.74" ref="1.5707963267948966" />
+          <geom type="mesh" mesh="link2" pos="0 0 0" group="1" contype="0" conaffinity="0" density="500" rgba=".47 .53 .6 1" />
+          <body name="left_link3" pos="0 -0.31 0" quat="0 0 -0.707106781187 0.707106781187">
+            <joint name="left_joint3" type="hinge" axis="0 0 1" range="-2.75 2.75" ref="0" />
+            <geom type="mesh" mesh="link3" pos="0 0 0" group="1" contype="0" conaffinity="0" density="500" rgba=".47 .53 .6 1" />
+            <body name="left_link4" pos="0 0 0" quat="0 0 -0.707106781187 0.707106781187">
+              <joint name="left_joint4" type="hinge" axis="0 0 1" range="-1.01 2.14" ref="0" />
+              <geom type="mesh" mesh="link4" pos="0 0 0" group="1" contype="0" conaffinity="0" density="500" rgba=".47 .53 .6 1" />
+              <body name="left_link5" pos="0 -0.27001 0" quat="0.5 0.5 -0.5 0.5">
+                <joint name="left_joint5" type="hinge" axis="0 0 1" range="-2.75 2.75" ref="0" />
+                <geom type="mesh" mesh="link5" pos="0 0 0" group="1" contype="0" conaffinity="0" density="500" rgba=".47 .53 .6 1" />
+                <body name="left_link6" pos="0 0 0" quat="0.5 0.5 -0.5 0.5">
+                  <joint name="left_joint6" type="hinge" axis="0 0 1" range="-0.7330383 0.8726646" ref="0" />
+                  <geom type="mesh" mesh="link6" pos="0 0 0" group="1" contype="0" conaffinity="0" density="500" rgba=".47 .53 .6 1" />
+                  <body name="left_link7" pos="0 -0.0235 0" quat="0.707106781187 0.707106781187 0 0">
+                    <joint name="left_joint7" type="hinge" axis="0 0 1" range="-1.57079632679 1.57079632679" ref="0" />
+                    <geom type="mesh" mesh="link7" pos="0 0 0" group="1" contype="0" conaffinity="0" density="500" rgba=".47 .53 .6 1" />
+                    <site name="left_tcp" pos=".175 0 -.024" size=".002" group="4" />
+                    <geom type="mesh" mesh="wrist" pos="0.026 0 -0.022" group="1" contype="0" conaffinity="0" density="500" rgba=".47 .53 .6 1" />
+                    <geom type="mesh" mesh="gripper" pos="0.068 0 -0.024" group="1" contype="0" conaffinity="0" density="500" rgba=".47 .53 .6 1" />
+                    <body name="left_positive" pos="0.14 0 -0.015" quat="1 0 0 0">
+                      <joint name="left_positive_slide" type="slide" axis="0 0 1" range="0 .05" />
+                      <geom type="mesh" mesh="jaw" pos="0 0 0" group="1" contype="0" conaffinity="0" density="500" rgba=".47 .53 .6 1" />
+                      <geom type="mesh" mesh="pad" pos="0.026 0 -0.008" group="1" contype="0" conaffinity="0" density="500" rgba=".47 .53 .6 1" />
+                    </body>
+                    <body name="left_negative" pos="0.14 0 -0.033" quat="1 0 0 0">
+                      <joint name="left_negative_slide" type="slide" axis="0 0 -1" range="0 .05" />
+                      <geom type="mesh" mesh="jaw" pos="0 0 0" group="1" contype="0" conaffinity="0" density="500" rgba=".47 .53 .6 1" />
+                      <geom type="mesh" mesh="pad" pos="0.026 0 0.008" group="1" contype="0" conaffinity="0" density="500" rgba=".47 .53 .6 1" />
+                    </body>
+                  </body>
+                </body>
+              </body>
+            </body>
+          </body>
+        </body>
+      </body>
+    </body>
+    <body name="right_base_link" pos="0.13 0.107 1.32" quat="0 0.707106781187 0 0.707106781187">
+      <geom type="mesh" mesh="base_link" pos="0 0 0" group="1" contype="0" conaffinity="0" density="500" rgba=".47 .53 .6 1" />
+      <body name="right_link1" pos="0 0 0.138" quat="1 0 0 0">
+        <joint name="right_joint1" type="hinge" axis="0 0 1" range="-2.70526 2.70526" ref="0" />
+        <geom type="mesh" mesh="link1" pos="0 0 0" group="1" contype="0" conaffinity="0" density="500" rgba=".47 .53 .6 1" />
+        <body name="right_link2" pos="0 0 0" quat="0.5 0.5 0.5 -0.5">
+          <joint name="right_joint2" type="hinge" axis="0 0 1" range="-1.74 1.74" ref="1.5707963267948966" />
+          <geom type="mesh" mesh="link2" pos="0 0 0" group="1" contype="0" conaffinity="0" density="500" rgba=".47 .53 .6 1" />
+          <body name="right_link3" pos="0 -0.31 0" quat="0 0 -0.707106781187 0.707106781187">
+            <joint name="right_joint3" type="hinge" axis="0 0 1" range="-2.75 2.75" ref="0" />
+            <geom type="mesh" mesh="link3" pos="0 0 0" group="1" contype="0" conaffinity="0" density="500" rgba=".47 .53 .6 1" />
+            <body name="right_link4" pos="0 0 0" quat="0 0 -0.707106781187 0.707106781187">
+              <joint name="right_joint4" type="hinge" axis="0 0 1" range="-1.01 2.14" ref="0" />
+              <geom type="mesh" mesh="link4" pos="0 0 0" group="1" contype="0" conaffinity="0" density="500" rgba=".47 .53 .6 1" />
+              <body name="right_link5" pos="0 -0.27001 0" quat="0.5 0.5 -0.5 0.5">
+                <joint name="right_joint5" type="hinge" axis="0 0 1" range="-2.75 2.75" ref="0" />
+                <geom type="mesh" mesh="link5" pos="0 0 0" group="1" contype="0" conaffinity="0" density="500" rgba=".47 .53 .6 1" />
+                <body name="right_link6" pos="0 0 0" quat="0.5 0.5 -0.5 0.5">
+                  <joint name="right_joint6" type="hinge" axis="0 0 1" range="-0.7330383 0.8726646" ref="0" />
+                  <geom type="mesh" mesh="link6" pos="0 0 0" group="1" contype="0" conaffinity="0" density="500" rgba=".47 .53 .6 1" />
+                  <body name="right_link7" pos="0 -0.0235 0" quat="0.707106781187 0.707106781187 0 0">
+                    <joint name="right_joint7" type="hinge" axis="0 0 1" range="-1.57079632679 1.57079632679" ref="0" />
+                    <geom type="mesh" mesh="link7" pos="0 0 0" group="1" contype="0" conaffinity="0" density="500" rgba=".47 .53 .6 1" />
+                    <site name="right_tcp" pos=".175 0 -.024" size=".002" group="4" />
+                    <geom type="mesh" mesh="wrist" pos="0.026 0 -0.022" group="1" contype="0" conaffinity="0" density="500" rgba=".47 .53 .6 1" />
+                    <geom type="mesh" mesh="gripper" pos="0.068 0 -0.024" group="1" contype="0" conaffinity="0" density="500" rgba=".47 .53 .6 1" />
+                    <body name="right_positive" pos="0.14 0 -0.015" quat="1 0 0 0">
+                      <joint name="right_positive_slide" type="slide" axis="0 0 1" range="0 .05" />
+                      <geom type="mesh" mesh="jaw" pos="0 0 0" group="1" contype="0" conaffinity="0" density="500" rgba=".47 .53 .6 1" />
+                      <geom type="mesh" mesh="pad" pos="0.026 0 -0.008" group="1" contype="0" conaffinity="0" density="500" rgba=".47 .53 .6 1" />
+                    </body>
+                    <body name="right_negative" pos="0.14 0 -0.033" quat="1 0 0 0">
+                      <joint name="right_negative_slide" type="slide" axis="0 0 -1" range="0 .05" />
+                      <geom type="mesh" mesh="jaw" pos="0 0 0" group="1" contype="0" conaffinity="0" density="500" rgba=".47 .53 .6 1" />
+                      <geom type="mesh" mesh="pad" pos="0.026 0 0.008" group="1" contype="0" conaffinity="0" density="500" rgba=".47 .53 .6 1" />
+                    </body>
+                  </body>
+                </body>
+              </body>
+            </body>
+          </body>
+        </body>
+      </body>
+    </body>
+  </worldbody>
+</mujoco>

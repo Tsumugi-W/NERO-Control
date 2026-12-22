@@ -1,0 +1,5 @@
+*.png binary
+*.icns binary
+*.stl binary
+vendor/** linguist-vendored
+models/dual_nero.xml linguist-generated

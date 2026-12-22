@@ -1,0 +1,23 @@
+{
+  "DEAD00000000000000000001": {
+    "location": "70100000",
+    "verified_rx_location": "71100000",
+    "role": "left",
+    "bitrate": 1000000,
+    "dock_location": "72100000"
+  },
+  "DEAD00000000000000000002": {
+    "location": "70200000",
+    "verified_rx_location": "71200000",
+    "role": "right",
+    "bitrate": 1000000,
+    "dock_location": "72200000"
+  },
+  "DEAD00000000000000000003": {
+    "location": "70300000",
+    "verified_rx_location": "71300000",
+    "role": "base",
+    "bitrate": null,
+    "dock_location": "72300000"
+  }
+}

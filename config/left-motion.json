@@ -1,0 +1,9 @@
+{
+  "tolerance_mdeg": 10,
+  "raw_trip_mrad_s": 34,
+  "stable_ms": 500,
+  "fast_feedback_ms": 20,
+  "driver_feedback_ms": 40,
+  "baseline_timeout_ms": 650,
+  "meter_window_ms": 3500
+}
