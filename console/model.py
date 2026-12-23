@@ -5,10 +5,7 @@ import numpy as np
 from . import ROOT
 from nero_rua.cpu_render import render, png
 
-EXAMPLE = {
-    "left": (-3.55, 44.24, -76.29, 110.01, 105.91, 1.02, 58.37),
-    "right": (3.68, 44.33, 75.90, 110.53, -106.64, 0.07, 58.29),
-}
+from nero.protocol import READY_DEG as EXAMPLE
 
 # Display-only estimate from the example hanging pose. This rotates
 # the preview mount frame. Joint measurements and SDK coordinates stay raw.

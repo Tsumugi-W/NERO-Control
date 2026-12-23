@@ -6,13 +6,17 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
 if str(ROOT / "core") not in sys.path:
     sys.path.insert(0, str(ROOT / "core"))
 
 from gsusb.bus import MemoryBus
 from gsusb.devices import load_config, resolve_serial, save_config
+from console.controller import Console
 from nero.arm import NeroArm
 from nero.kinematics import fk_deg, pose_residual
 from nero.protocol import (
@@ -38,6 +42,46 @@ def _inject_arm_state(bus: MemoryBus, q_deg, *, enabled: bool = True):
 
 
 class PersistentArmTests(unittest.TestCase):
+    def test_console_connects_with_feedback_outside_target_bounds(self):
+        bus = MemoryBus()
+        q = [3.423, 99.947, -2.793, 7.361, -7.175, -1.705, -1.411]
+        _inject_arm_state(bus, q, enabled=False)
+        arm = NeroArm("right", serial="TEST-RIGHT", bus=bus)
+        panel = Console()
+        self.addCleanup(panel.close)
+        panel.handle({"kind": "mode", "mode": "live"})
+        with patch("console.controller.NeroArm", return_value=arm):
+            reply = panel.handle({"kind": "connect", "side": "right", "serial": arm.serial})
+        self.assertEqual(reply["connected"], ["right"])
+        card = panel.arms["right"]
+        self.assertEqual(card["q"], q)
+        self.assertIn("J2", card["feedback_warning"])
+        self.assertIn("99.947°", card["detail"])
+        self.assertEqual(card["code"], "0106010000000000")
+        self.assertIsInstance(card["rank"], int)
+        self.assertIsNotNone(card["pose"])
+        with self.assertRaisesRegex(ValueError, "J2 目标角"):
+            arm.move_j(q)
+        self.assertEqual(bus.sent, [])
+
+    def test_feedback_warnings_update_without_masking_controller_faults(self):
+        arm = NeroArm("left", serial="TEST-LEFT", bus=MemoryBus())
+        arm.state.ingest(ID_STATUS, bytes.fromhex("0108010000000000"))
+        for q, outside in [
+            ([0, 0, 0, 0, 0, -41.001, 89.001], True),
+            ([0, 0, 0, 0, 0, -41, 89], False),
+        ]:
+            raw = struct.pack(">7i4x", *[round(v * 1000) for v in q])
+            for i, cid in enumerate(IDS_JOINTS):
+                arm.state.ingest(cid, raw[8 * i:8 * i + 8])
+            snap = arm.status()
+            self.assertEqual(snap["q_deg"], q)
+            self.assertEqual(bool(snap["feedback_warning"]), outside)
+            if outside:
+                self.assertIn("J6", snap["feedback_warning"])
+                self.assertIn("J7", snap["feedback_warning"])
+            self.assertIn("拖动示教时超速", snap["detail"])
+
     def _make_simulated_bus(self, init_q=INITIAL_DEG):
         sim = {"q": list(init_q), "enabled": False, "cmd_parts": {}}
 

@@ -9,7 +9,7 @@ from typing import Sequence
 
 import numpy as np
 
-from .protocol import BOUNDS, INITIAL_DEG, ZERO_DEG, validate_joints
+from .protocol import BOUNDS, INITIAL_DEG, ZERO_DEG, joint_values, validate_joints
 
 # Exact Modified-DH table from AgileX pyAgxArm for NERO: (d, a, alpha, theta_offset)
 NERO_MDH: tuple[tuple[float, float, float, float], ...] = (
@@ -105,7 +105,7 @@ def pose_residual(a: Sequence[float], b: Sequence[float]) -> tuple[float, float]
 
 def jacobian_rank(angles_deg: Sequence[float]) -> int:
     """Numerical rank (0–6) of the 6x7 geometric flange Jacobian."""
-    q = np.deg2rad(validate_joints(angles_deg))
+    q = np.deg2rad(joint_values(angles_deg))
     t = fk_transform(q)
     h = 1e-5
     cols = []

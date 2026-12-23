@@ -21,6 +21,18 @@ BOUNDS: tuple[tuple[float, float], ...] = (
 )
 ZERO_DEG: tuple[float, ...] = (0.0,) * 7
 INITIAL_DEG: tuple[float, ...] = (0.0, 2.0, 2.0, 2.0, 2.0, 0.0, 0.0)
+# Individual side-mounted arms, absolute J1–J7 in degrees. Park is motion only.
+# 2026-12-14 20:48:12 paired CAN observation, not a verified load-bearing rest.
+PARK_DEG = {
+    "left": (94.286, 91.236, 6.825, 1.555, 1.336, 8.329, -15.810),
+    "right": (3.423, 92.791, -2.793, 7.361, -7.175, -1.705, -1.411),
+}
+# Original console 准备位.
+READY_DEG = {
+    "left": (-3.55, 44.24, -76.29, 110.01, 105.91, 1.02, 58.37),
+    "right": (3.68, 44.33, 75.90, 110.53, -106.64, 0.07, 58.29),
+}
+SIDE_POSES = {"park": PARK_DEG, "ready": READY_DEG}
 MAX_TRAVEL_DEG = 180.0
 
 # NERO CAN IDs
@@ -33,21 +45,30 @@ ID_STATUS = 0x2A1
 IDS_POSE = (0x2A2, 0x2A3, 0x2A4)
 IDS_JOINTS = (0x2A5, 0x2A6, 0x2A7, 0x2A9)
 ID_GRIPPER = 0x2A8
+ID_GRIPPER_CMD = 0x159
 IDS_HIGH = tuple(range(0x251, 0x258))
 IDS_LOW = tuple(range(0x261, 0x268))
 
 
-def validate_joints(angles_deg: Sequence[float]) -> list[float]:
+def joint_values(angles_deg: Sequence[float]) -> list[float]:
+    """Check the seven angle values without imposing command limits on telemetry."""
     if len(angles_deg) != 7:
         raise ValueError(f"需要 7 个关节角，收到 {len(angles_deg)} 个")
     out: list[float] = []
-    for i, (val, (lo, hi)) in enumerate(zip(angles_deg, BOUNDS), 1):
+    for i, val in enumerate(angles_deg, 1):
         v = float(val)
         if not math.isfinite(v):
             raise ValueError(f"J{i} 角度无效: {val}")
+        out.append(v)
+    return out
+
+
+def validate_joints(angles_deg: Sequence[float]) -> list[float]:
+    """Validate a motion target against the software limits."""
+    out = joint_values(angles_deg)
+    for i, (v, (lo, hi)) in enumerate(zip(out, BOUNDS), 1):
         if not (lo <= v <= hi):
             raise ValueError(f"J{i} 目标角 {v:.3f}° 超出限位 [{lo}°, {hi}°]")
-        out.append(v)
     return out
 
 
@@ -83,6 +104,34 @@ def encode_joint_target(angles_deg: Sequence[float]) -> list[tuple[int, bytes]]:
     return [(cid, body[8 * i : 8 * i + 8]) for i, cid in enumerate(IDS_JOINT_CMD)]
 
 
+def encode_gripper(mode: str, value: float, force: float, *, enable: bool = True) -> tuple[int, bytes]:
+    """AGX Gripper: metres or degrees, newtons. Never set zero or clear faults."""
+    if mode not in ("width", "angle"):
+        raise ValueError("夹爪模式须为 width 或 angle")
+    if not math.isfinite(value) or not math.isfinite(force) or force < 0:
+        raise ValueError("夹爪目标须为有限数，夹持力须为非负有限数")
+    scale = 1_000_000 if mode == "width" else 1_000
+    command = (4 if mode == "angle" else 0) | int(enable)
+    try:
+        data = struct.pack(">iHBB", round(value * scale), round(force * 1000), command, 0)
+    except (struct.error, OverflowError) as exc:
+        raise ValueError("夹爪目标或夹持力超出 CAN 字段表示范围") from exc
+    return ID_GRIPPER_CMD, data
+
+
+def decode_gripper(data: bytes) -> dict:
+    """Decode 0x2A8 using the official AGX width (m) / angle (deg) convention."""
+    value, force, flags, mode = struct.unpack(">ihBB", data)
+    return {
+        "mode": "angle" if mode == 1 else "width",
+        "value": value / (1000 if mode == 1 else 1_000_000),
+        "force": force / 1000,
+        "status_code": flags,
+        "enabled": bool(flags & 0x40),
+        "fault_bits": flags & 0x3F,
+    }
+
+
 class ArmState:
     """Thread-safe live feedback state updated continuously by the CAN RX thread."""
 
@@ -101,6 +150,8 @@ class ArmState:
         self.motor_temp_c: list[int] = [0] * 7
         self.firmware: str | None = None
         self.firmware_raw: bytes | None = None
+        self.gripper: dict | None = None
+        self.gripper_seq = 0
         self.last_rx_mono: float = 0.0
         self.last_joint_mono: float = 0.0
         self.rx_frames: int = 0
@@ -154,6 +205,10 @@ class ArmState:
                 self.motor_temp_c[idx] = mot_c
                 self.enable_bits[idx] = (flags >> 6) & 1
 
+            elif can_id == ID_GRIPPER and len(data) == 8:
+                self.gripper = decode_gripper(data)
+                self.gripper_seq += 1
+
             elif can_id == ID_FIRMWARE and len(data) == 8:
                 self.firmware_raw = bytes(data)
                 self.firmware = f"{int(data[6])}.{int(data[7]):02d}"
@@ -169,6 +224,15 @@ class ArmState:
                     return False
                 self._updated.wait(min(remaining, 0.05))
             return True
+
+    def wait_gripper(self, timeout: float, *, after: int = 0, disabled: bool = False) -> dict | None:
+        with self._updated:
+            received = self._updated.wait_for(
+                lambda: self.gripper_seq > after and self.gripper is not None
+                and (not disabled or not self.gripper["enabled"]),
+                timeout=timeout,
+            )
+            return self.gripper.copy() if received else None
 
     def wait_firmware(self, timeout: float = 1.0) -> str | None:
         deadline = time.monotonic() + timeout
@@ -208,6 +272,7 @@ class ArmState:
                 "singular": status[1] == 3,
                 "error_code": int.from_bytes(status[6:8], "big"),
                 "firmware": self.firmware,
+                "gripper": self.gripper.copy() if self.gripper is not None else None,
                 "rx_frames": self.rx_frames,
                 "rx_hz": hz,
                 "age_ms": round((time.monotonic() - self.last_rx_mono) * 1000.0, 1) if self.last_rx_mono else None,

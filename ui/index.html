@@ -18,6 +18,7 @@
   </nav>
   <div class="toolbar">
     <button id="usb" class="line" hidden title="扫描并绑定 gs_usb 适配器"><i data-ico="chip"></i>连接设备</button>
+    <button id="gripperBtn" class="line" title="左右 AGX 夹爪独立控制"><i data-ico="gripper"></i>夹爪</button>
     <button id="powerBtn" class="line" title="电源使能、失能与回零（已与点动区隔离）"><i data-ico="power"></i>电源/使能</button>
     <button id="settingsBtn" class="line" title="左肩预览修正、命令行与日志"><i data-ico="sliders"></i>设置</button>
     <button id="helpBtn" class="flat" title="按键与操作说明"><i data-ico="help"></i>说明</button>
@@ -35,23 +36,42 @@
         <button data-view="front" aria-pressed="false">正视</button>
         <button data-view="top" aria-pressed="false">俯视</button>
       </div>
-      <div class="axis"><svg viewBox="0 0 64 58"><g fill="none" stroke-width="1.8"><path d="M30 34V9" stroke="#7dbbff"/><path d="M30 34L8 39" stroke="#ff906d"/><path d="M30 34L50 44" stroke="#5ee3b2"/></g><circle cx="30" cy="34" r="2.5" fill="#d3e6fa"/><text x="1" y="44" fill="#ff9369">X</text><text x="51" y="50" fill="#67edbb">Y</text><text x="27" y="8" fill="#84bfff">Z</text></svg></div>
+      <div class="axis" aria-label="机身坐标轴正方向">
+        <svg viewBox="0 0 64 58" stroke-width="1.8">
+          <g data-axes="iso">
+            <path d="M48 34L13 31" stroke="#ff906d"/><text x="4" y="34" fill="#ff9369">X</text>
+            <path d="M48 34L28 47" stroke="#5ee3b2"/><text x="20" y="55" fill="#67edbb">Y</text>
+            <path d="M48 34V12" stroke="#7dbbff"/><text x="45" y="9" fill="#84bfff">Z</text>
+            <circle cx="48" cy="34" r="2.5" fill="#d3e6fa"/>
+          </g>
+          <g data-axes="front" hidden>
+            <path d="M48 42H13" stroke="#ff906d"/><text x="4" y="45" fill="#ff9369">X</text>
+            <path d="M48 42V12" stroke="#7dbbff"/><text x="45" y="9" fill="#84bfff">Z</text>
+            <circle cx="48" cy="42" r="2.5" fill="#d3e6fa"/>
+          </g>
+          <g data-axes="top" hidden>
+            <path d="M48 14H13" stroke="#ff906d"/><text x="4" y="17" fill="#ff9369">X</text>
+            <path d="M48 14V44" stroke="#5ee3b2"/><text x="45" y="55" fill="#67edbb">Y</text>
+            <circle cx="48" cy="14" r="2.5" fill="#d3e6fa"/>
+          </g>
+        </svg>
+      </div>
       <div class="legend"><span class="dot left"></span>左臂<span class="dot right"></span>右臂</div>
     </div>
 
     <div class="orthoRow">
       <div class="stage miniView">
         <img id="modelTop" alt="俯视正交预览" hidden>
-        <span class="miniTag">俯视　→ +X　↑ +Y</span>
+        <span class="miniTag">俯视　← +X　↓ +Y</span>
       </div>
       <div class="stage miniView">
         <img id="modelFront" alt="正视正交预览" hidden>
-        <span class="miniTag">正视　→ +X　↑ +Z</span>
+        <span class="miniTag">正视　← +X　↑ +Z</span>
       </div>
     </div>
 
     <section class="panel readout">
-      <table aria-label="双臂末端与状态读数">
+      <table aria-label="机身坐标系法兰与状态读数" title="机身坐标系，原点为模型底盘原点。+X 向右，+Y 向前，+Z 向上">
         <thead>
           <tr><th>机械臂</th><th>X (mm)</th><th>Y (mm)</th><th>Z (mm)</th><th>秩</th><th>使能</th><th>状态</th><th></th></tr>
         </thead>
@@ -74,7 +94,7 @@
     </div>
 
     <div class="barRow">
-      <h3>平移步长</h3>
+      <h3>机身系平移</h3>
       <div class="choices" id="distSteps" role="group" aria-label="平移步长">
         <button data-dist="2" aria-pressed="false">2 mm</button>
         <button data-dist="10" aria-pressed="true">10 mm</button>

@@ -13,10 +13,13 @@ from .protocol import (
     BOUNDS,
     INITIAL_DEG,
     MAX_TRAVEL_DEG,
+    PARK_DEG,
+    READY_DEG,
     ZERO_DEG,
     ArmState,
     encode_enable,
     encode_firmware_query,
+    encode_gripper,
     encode_joint_target,
     encode_mode,
     validate_joints,
@@ -176,8 +179,16 @@ class NeroArm:
         snap = self.state.snapshot()
         q = snap["q_deg"]
         pose = snap["flange"] if snap["flange"] is not None else (fk_deg(q) if q is not None else None)
+        warning = "，".join(
+            f"J{i} 反馈角 {v:.3f}° 超出软件目标范围 [{lo:g}°, {hi:g}°]"
+            for i, (v, (lo, hi)) in enumerate(zip(q or (), BOUNDS), 1)
+            if not lo <= v <= hi
+        )
+        if warning:
+            snap["detail"] += " · " + warning
         snap.update(
             side=self.side,
+            feedback_warning=warning,
             serial=self.serial,
             connected=self.connected,
             rx_error=self._rx_error,
@@ -210,6 +221,55 @@ class NeroArm:
             if ver is None:
                 raise RuntimeError(f"{ROLES[self.side]}未返回固件版本")
             return ver
+        finally:
+            if transient:
+                self.disconnect()
+
+    def get_gripper_status(self, *, timeout: float = 1.5) -> dict:
+        """Read AGX feedback. Width is in metres, angle in degrees and force in N."""
+        transient = not self.connected
+        if transient:
+            self.connect(wait_feedback=0)
+        try:
+            seq = 0 if transient else self.state.gripper_seq
+            feedback = self.state.wait_gripper(timeout, after=seq)
+            if feedback is None:
+                raise TimeoutError(f"{ROLES[self.side]}未收到夹爪反馈")
+            return feedback
+        finally:
+            if transient:
+                self.disconnect()
+
+    def _move_gripper(self, mode: str, value: float, force: float) -> None:
+        frame = encode_gripper(mode, value, force)
+        transient = not self.connected
+        if transient:
+            self.connect(wait_feedback=0)
+        try:
+            self._send_frames([frame])
+        finally:
+            if transient:
+                self.disconnect()
+
+    def move_gripper_m(self, value: float = 0.0, force: float = 1.0) -> None:
+        """Send a gripper width in metres and force in newtons."""
+        self._move_gripper("width", value, force)
+
+    def move_gripper_deg(self, value: float = 0.0, force: float = 1.0) -> None:
+        """Send a gripper angle in degrees and force in newtons."""
+        self._move_gripper("angle", value, force)
+
+    def disable_gripper(self, *, timeout: float = 1.5) -> bool:
+        """Disable only the gripper in its current mode and verify new feedback."""
+        transient = not self.connected
+        if transient:
+            self.connect(wait_feedback=0)
+        try:
+            feedback = self.state.wait_gripper(timeout, after=0 if transient else self.state.gripper_seq)
+            if feedback is None:
+                raise TimeoutError(f"{ROLES[self.side]}未收到夹爪模式，未发送失能指令")
+            self._send_frames([encode_gripper(feedback["mode"], 0, 0, enable=False)])
+            return self.state.wait_gripper(timeout, after=self.state.gripper_seq, disabled=True) is not None
         finally:
             if transient:
                 self.disconnect()
@@ -338,6 +398,14 @@ class NeroArm:
     def go_initial(self, *, speed: int | None = None, wait: bool = False, timeout: float = 30.0) -> dict:
         """Move to the non-singular near-zero initial pose (0, 2, 2, 2, 2, 0, 0)."""
         return self.move_j(INITIAL_DEG, speed=speed, wait=wait, timeout=timeout)
+
+    def go_park(self, *, speed: int | None = None, wait: bool = False, timeout: float = 30.0) -> dict:
+        """Move to this arm's park pose. Leave arm and gripper power unchanged."""
+        return self.move_j(PARK_DEG[self.side], speed=speed, wait=wait, timeout=timeout)
+
+    def go_ready(self, *, speed: int | None = None, wait: bool = False, timeout: float = 30.0) -> dict:
+        """Move to this arm's ready pose."""
+        return self.move_j(READY_DEG[self.side], speed=speed, wait=wait, timeout=timeout)
 
     def go_zero(self, *, speed: int | None = None, wait: bool = False, timeout: float = 30.0) -> dict:
         """Move all 7 joints to 0°."""

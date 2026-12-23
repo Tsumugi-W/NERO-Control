@@ -15,6 +15,7 @@ else:
 
 from gsusb.devices import load_config, save_config, scan
 from nero.arm import DualArm, NeroArm
+from nero.protocol import PARK_DEG, READY_DEG
 from nero.cli import ACTIONS, main as cli_main, status
 from nero.kinematics import BOUNDS, INITIAL_DEG, ZERO_DEG, fk_deg, jacobian_rank, solve_ik
 
@@ -25,6 +26,8 @@ __all__ = [
     "Console",
     "BOUNDS",
     "INITIAL_DEG",
+    "PARK_DEG",
+    "READY_DEG",
     "ZERO_DEG",
     "scan",
     "load_config",

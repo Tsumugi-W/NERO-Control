@@ -36,7 +36,7 @@ with NeroArm("left", speed=15) as arm:
     arm.enable()
     arm.move_joint(1, 5.0, relative=True, wait=True)
     arm.move_j([0, 2, 2, 2, 2, 0, 0], wait=True)
-    arm.offset([10, 0, 0], wait=True)  # 法兰沿 X 移动 10 mm
+    arm.offset([10, 0, 0], wait=True)  # 法兰沿单臂基座 X 轴移动 10 mm
     arm.disable()
 
 # 双臂同时控制
@@ -54,12 +54,16 @@ with DualArm(speed=15) as robot:
 python studio.py
 ```
 
+上位机与终端的 `read`、`position` 和对应脚本统一使用**机身坐标系**。从机器人自身看，+X 向右、+Y 向前、+Z 向上。法兰绝对位置以模型底盘中心在地面的投影为原点。旧的单臂基座坐标不能直接填入 `--xyz-mm` 或 `--rpy-deg`。底层 Python 接口 `NeroArm.status()`、`move_p()` 和 `offset()` 仍使用各臂基座坐标系。
+
+双臂同向时两侧法兰执行相同位移或转角。镜像以左臂为准，右臂反转 X 位移以及 Pitch、Yaw 转角。姿态点动绕各自法兰中心、沿机身 X、Y、Z 轴方向旋转。
+
 * 支持**离线演练**与**真机实时长连接**两种模式；真机模式下点击右上角 **连接设备** 可直接扫描/下拉绑定序列号。
 * 勾选面板右上角 **直接执行** 可跳过二次弹窗，点按 `+`/`−` 直接点动（真机下使能仍保留安全确认）。
 
 ### 4. 终端命令
 
-既支持简洁子命令（`scan`、`bind`、`read`、`enable`、`disable`、`joints`、`position`、`initial`、`zero`、`firmware`、`speed`），也完全兼容原有 `实机/nero_*.py` 脚本入口：
+终端支持 `scan`、`bind`、`read`、`enable`、`disable`、`joints`、`position`、`initial`、`park`、`ready`、`gripper`、`zero`、`firmware`、`speed` 和 `实机/nero_*.py` 脚本入口。
 
 ```sh
 python nero_control.py read --arm left
@@ -67,6 +71,34 @@ python nero_control.py enable --arm left
 python nero_control.py joints --arm left --joint 1 --delta-deg 5 --percent 15
 python 实机/nero_ctrl_move_p.py --arm left --delta-mm 10 0 0 --percent 15
 ```
+
+### 下使能位和准备位
+
+`park` 只回下使能位，**不会失能**。左右臂分别使用 2026 年 12 月 14 日记录的下垂关节角，尚未做实机卸力验证。`ready` 使用上位机原有的左右准备位。四个点位均可在「预设位姿」中选择。以下命令只离线显示目标。
+
+```sh
+python nero_control.py park --arm left --preview
+python nero_control.py park --arm right --preview
+python nero_control.py ready --arm left --preview
+python nero_control.py ready --arm right --preview
+```
+
+去掉 `--preview` 会发出真实运动指令。与 `initial` 共用原有关节控制和速度设置，支持 `--percent`、`--timeout` 和 `--no-wait`。Python 接口为 `arm.go_park()` 和 `arm.go_ready()`。
+
+### AGX 夹爪
+
+上位机「夹爪」可分侧操作。终端用 `--arm left` 或 `--arm right`，按需单独执行。开合指令会使能对应夹爪，默认夹持力为 1 N。目标发送后可用 `read` 另查反馈。
+
+| 功能 | 左臂示例 |
+|---|---|
+| 读取开度或角度、夹持力和状态 | `python nero_control.py gripper read --arm left` |
+| 张开到 70 mm | `python nero_control.py gripper open --arm left` |
+| 闭合到 0 mm | `python nero_control.py gripper close --arm left` |
+| 指定开度和夹持力 | `python nero_control.py gripper --width-mm 30 --force-n 1 --arm left` |
+| 指定角度 | `python nero_control.py gripper --angle-deg 5 --arm left` |
+| 单独失能夹爪，可能释放所夹物体 | `python nero_control.py gripper disable --arm left` |
+
+Python 提供 `arm.get_gripper_status()`、`arm.move_gripper_m(value, force)`、`arm.move_gripper_deg(value, force)` 和 `arm.disable_gripper()`。按松灵 SDK 约定，Python 宽度单位为米，角度为度，力为牛顿。
 
 ## 架构总览
 

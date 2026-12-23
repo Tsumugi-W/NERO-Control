@@ -6,6 +6,7 @@ const icons = {
   chip: 'M5 5h14v14H5ZM9 9h6v6H9ZM8 2v3m8-3v3M8 19v3m8-3v3M2 8h3m-3 8h3m14-8h3m-3 8h3',
   help: 'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0ZM9 9a3 3 0 1 1 5 2c-1 1-2 1-2 3m0 3v.1',
   power: 'M12 2v10M6 5a9 9 0 1 0 12 0',
+  gripper: 'M12 3v5M4 8h16v5l-3 4v4M4 8v5l3 4v4',
   sliders: 'M3 7h4m4 0h10M3 17h10m4 0h4M7 7a2 2 0 1 1 4 0 2 2 0 1 1-4 0m6 10a2 2 0 1 1 4 0 2 2 0 1 1-4 0',
   close: 'M5 5l14 14M5 19 19 5',
 };
@@ -18,7 +19,7 @@ const state = {
   live: false,
   connected: [],
   config: {},
-  presets: ["准备位", "初始位"],
+  presets: ["准备位", "下使能位", "初始位"],
   mountCorrected: false,
   view: "iso",
   target: "left",
@@ -97,7 +98,8 @@ function renderReadout() {
     const d = state.arms[side];
     const sel = activeSides.includes(side) ? ' class="selected"' : '';
     const enCount = d ? d.bits.reduce((a, b) => a + b, 0) : 0;
-    const badgeCls = !d ? 'off' : (d.code.slice(2, 4) !== '00' ? 'warn' : '');
+    const warning = d && d.feedback_warning;
+    const badgeCls = !d ? 'off' : (warning || d.code.slice(2, 4) !== '00' ? 'warn' : '');
     const badgeTxt = !d ? '未连接' : (d.singular ? '奇异点' : d.state);
     return '<tr' + sel + '>' +
       '<td><span class="armCell" data-pick="' + side + '"><span class="dot ' + side + '"></span>' + SIDES[side] + '</span></td>' +
@@ -106,7 +108,8 @@ function renderReadout() {
       '<td>' + (d ? fmt(d.pose[2], 1) : '—') + '</td>' +
       '<td>' + (d ? d.rank + '/6' : '—') + '</td>' +
       '<td>' + (d ? enCount + '/7' : '—') + '</td>' +
-      '<td><span class="statusBadge ' + badgeCls + '">' + safe(badgeTxt) + '</span></td>' +
+      '<td><span class="statusBadge ' + badgeCls + '" title="' + safe(d ? d.detail : '') + '">' +
+      safe(badgeTxt) + (warning ? ' · 反馈越界' : '') + '</span></td>' +
       '<td><button class="miniBtn" data-detail="' + side + '">关节 ↗</button></td>' +
       '</tr>';
   }).join('');
@@ -178,6 +181,7 @@ function updateButtons() {
   setPressed('#degSteps button', 'deg', state.degStep);
   setPressed('#speedBtns button', 'speed', state.speed);
   setPressed('.views button', 'view', state.view);
+  $$('.axis [data-axes]').forEach(g => g.toggleAttribute('hidden', g.dataset.axes !== state.view));
   $('#undoBtn').disabled = state.undoCount <= 0;
 }
 
@@ -280,12 +284,44 @@ function openArmDetail(side) {
   const d = state.arms[side];
   if (!d) { showModal(SIDES[side] + ' · 未连接', '<p class="muted">请先在真机模式点右上角「连接设备」。</p>'); return; }
   const rows = d.q.map((v, i) => '<tr><th>J' + (i + 1) + '</th><td class="mono">' + fmt(v, 3) + '°</td><td class="mono">' + (d.bits[i] ? '已使能' : '失能') + '</td></tr>').join('');
-  showModal(SIDES[side] + ' · 关节与法兰详情',
+  showModal(SIDES[side] + ' · 关节与法兰详情（机身坐标系）',
     '<div class="modalBox"><p><b>状态：</b>' + safe(d.detail) + '</p>' +
     '<p class="mono" style="margin-top:6px">XYZ: ' + d.pose.slice(0, 3).map(v => fmt(v, 2)).join(', ') + ' mm<br>RPY: ' + d.pose.slice(3).map(v => fmt(v, 2)).join(', ') + ' °</p>' +
     '<p class="muted" style="margin-top:6px">序列号 ' + safe(d.serial) + ' · 雅可比秩 ' + d.rank + '/6' + (d.version ? ' · 固件 ' + safe(d.version) : '') + '</p></div>' +
     '<table class="usbTable"><thead><tr><th>轴</th><th>角度</th><th>使能位</th></tr></thead><tbody>' + rows + '</tbody></table>');
 }
+
+$('#gripperBtn').onclick = () => {
+  const blocks = Object.entries(SIDES).map(([side, name]) =>
+    '<div class="modalBox" data-grip-side="' + side + '">' +
+    '<div class="modalRow"><strong><span class="dot ' + side + '"></span>' + name + '夹爪</strong>' +
+    '<span class="muted">' + (state.arms[side] ? (state.live ? '真机' : '离线演练') : '未连接') + '</span></div>' +
+    '<div class="modalRow"><label>开度 (mm) <input type="number" step="any" value="70" required data-width></label>' +
+    '<label>夹持力 (N) <input type="number" step="any" value="1" required data-force></label></div>' +
+    '<div class="modalRow"><button data-grip="read">读取</button><button class="primary" data-grip="width">设定开度</button>' +
+    '<button data-grip="close">闭合</button><button data-grip="disable">夹爪失能</button></div>' +
+    '<p class="muted" role="status"></p></div>'
+  ).join('');
+  showModal('AGX 夹爪', blocks);
+  $$('[data-grip]').forEach(button => {
+    const box = button.closest('[data-grip-side]');
+    const side = box.dataset.gripSide;
+    button.disabled = !state.arms[side];
+    button.onclick = async () => {
+      const width = box.querySelector('[data-width]'), force = box.querySelector('[data-force]');
+      let args = button.dataset.grip;
+      if (args === 'width' || args === 'close') {
+        if ((args === 'width' && !width.reportValidity()) || !force.reportValidity()) return;
+        args = (args === 'width' ? '--width-mm ' + width.value : 'close') + ' --force-n ' + force.value;
+      }
+      const line = 'nero_gripper_ctrl.py --arm ' + side + ' ' + args;
+      const result = await request({ kind: 'command', side, line, direct: true });
+      const receipt = box.querySelector('[role="status"]');
+      receipt.className = result.error ? 'bad' : 'muted';
+      receipt.textContent = result.error || result.message;
+    };
+  });
+};
 
 function openPowerModal() {
   const blocks = ['left', 'right'].map(side => {
@@ -399,6 +435,8 @@ function openSavePreset() {
 }
 
 $('#helpBtn').onclick = () => showModal('遥控器按键与操作说明',
+  '<div class="modalBox"><strong>机身坐标系</strong><p>以机器人自身为准，+X 向右，+Y 向前，+Z 向上。绝对位置以模型底盘原点为准。Roll、Pitch、Yaw 分别绕经过法兰中心的机身 X、Y、Z 轴旋转。</p>' +
+  '<p>双臂同向时两侧做相同的增量运动。镜像以左臂为准，右臂反转 X 平移和 Pitch、Yaw 旋转方向。</p></div>' +
   '<div class="modalBox"><strong>键盘快捷键（人类盲操）</strong><p class="mono" style="margin-top:6px">' +
   '1 / 2 / 3 / 4　切换 左臂 / 右臂 / 双臂同向 / 左右镜像<br>' +
   'W / S　前移 (+Y) / 后移 (−Y)<br>' +

@@ -14,10 +14,13 @@ from . import ROOT
 from .model import EXAMPLE
 from gsusb.devices import USER_DIR, INSTALLED, load_config, save_config, scan
 from nero.arm import NeroArm
-from nero.cli import parse as parse_cli
+from nero.body import base_pose, body_pose, body_readout, from_mm_deg, jog_target
+from nero.cli import gripper_command, parse as parse_cli, pose_preview
 from nero.kinematics import fk_deg, jacobian_rank, pretty_pose, solve_ik
 from nero.messages import ACTION, SIDE, STATE, status_words
-from nero.protocol import BOUNDS, INITIAL_DEG, MAX_TRAVEL_DEG, ZERO_DEG, validate_joints, validate_speed
+from nero.protocol import (
+    BOUNDS, INITIAL_DEG, MAX_TRAVEL_DEG, SIDE_POSES, ZERO_DEG, encode_gripper, validate_joints, validate_speed,
+)
 
 SCRIPTS = {
     "nero_read_status.py": "read",
@@ -28,11 +31,14 @@ SCRIPTS = {
     "nero_ctrl_disable.py": "disable",
     "nero_ctrl_go_zero.py": "zero",
     "nero_ctrl_go_initial.py": "initial",
+    "nero_ctrl_go_park.py": "park",
+    "nero_ctrl_go_ready.py": "ready",
+    "nero_gripper_ctrl.py": "gripper",
     "nero_ctrl_move_j.py": "joints",
     "nero_ctrl_move_p.py": "position",
 }
 READS = {"read", "angles", "bits", "firmware"}
-MOTION = {"zero", "initial", "joints", "position"}
+MOTION = {"zero", "initial", "joints", "position", *SIDE_POSES}
 SIDES = ("left", "right")
 TARGETS = ("left", "right", "both", "mirror")
 AXIS_NAMES = ("X", "Y", "Z")
@@ -42,10 +48,8 @@ MIRROR_JOINT_SIGNS = (-1, 1, -1, 1, -1, 1, 1)
 
 PRESETS_PATH = (USER_DIR if (INSTALLED or getattr(sys, "frozen", False)) else ROOT / "config") / "presets.json"
 BUILTIN_PRESETS = {
-    "准备位": {
-        "left": list(EXAMPLE["left"]),
-        "right": list(EXAMPLE["right"]),
-    },
+    "准备位": {s: list(SIDE_POSES["ready"][s]) for s in SIDES},
+    "下使能位": {s: list(SIDE_POSES["park"][s]) for s in SIDES},
     "初始位": {
         "left": list(INITIAL_DEG),
         "right": list(INITIAL_DEG),
@@ -60,6 +64,8 @@ def _load_presets() -> dict[str, dict[str, list[float]]]:
             saved = json.loads(PRESETS_PATH.read_text(encoding="utf-8"))
             if isinstance(saved, dict):
                 for name, entry in saved.items():
+                    if name in ("下使能位", "准备位"):
+                        continue
                     if isinstance(entry, dict) and "left" in entry and "right" in entry:
                         data[str(name)] = {
                             "left": [float(x) for x in entry["left"]],
@@ -91,7 +97,7 @@ def _sim_card(side: str, q_deg: list[float], enabled: bool = True) -> dict:
         "detail": status_words(raw),
         "singular": state_code == 3,
         "rank": r,
-        "pose": pretty_pose(fk_deg(q)),
+        "pose": pretty_pose(body_pose(side, fk_deg(q))),
         "measured": False,
         "serial": "SIM-" + side.upper(),
         "connected": True,
@@ -114,9 +120,10 @@ def _live_card(arm: NeroArm) -> dict | None:
         "code": snap["status_hex"],
         "state": snap["state"],
         "detail": snap["detail"],
+        "feedback_warning": snap["feedback_warning"],
         "singular": snap["singular"],
         "rank": snap["rank"],
-        "pose": snap["pose"],
+        "pose": body_readout(arm.side, snap),
         "measured": snap["measured"],
         "serial": snap["serial"],
         "connected": True,
@@ -158,6 +165,8 @@ def _resolve_dest(action: str, ns, current_card: dict) -> list[float] | None:
     origin = list(current_card["q"])
     if action == "initial":
         dest = list(INITIAL_DEG)
+    elif action in SIDE_POSES:
+        dest = list(SIDE_POSES[action][ns.arm])
     elif action == "zero":
         dest = list(ZERO_DEG)
     elif action == "joints":
@@ -171,13 +180,12 @@ def _resolve_dest(action: str, ns, current_card: dict) -> list[float] | None:
             dest[ns.joint - 1] = float(ns.deg)
     else:
         pose = current_card["pose"]
-        cur_pose = [v / 1000.0 for v in pose[:3]] + [math.radians(v) for v in pose[3:]]
         if ns.delta_mm is not None:
-            target_pose = [cur_pose[i] + float(ns.delta_mm[i]) / 1000.0 for i in range(3)] + cur_pose[3:]
+            xyz = [pose[i] + ns.delta_mm[i] for i in range(3)]
         else:
-            rpy = [math.radians(v) for v in ns.rpy_deg] if ns.rpy_deg is not None else cur_pose[3:]
-            target_pose = [float(v) / 1000.0 for v in ns.xyz_mm] + rpy
-        dest = solve_ik(origin, target_pose)
+            xyz = ns.xyz_mm
+        target = from_mm_deg(xyz, ns.rpy_deg if ns.rpy_deg is not None else pose[3:])
+        dest = solve_ik(origin, base_pose(ns.arm, target))
     dest = validate_joints(dest)
     travel = max(abs(a - b) for a, b in zip(origin, dest))
     if travel > MAX_TRAVEL_DEG:
@@ -194,6 +202,7 @@ class Console:
         self.view = "iso"
         self.mount_corrected = False
         self.sim = {s: _sim_card(s, list(EXAMPLE[s])) for s in SIDES}
+        self._sim_grippers = {s: "开度 36 mm" for s in SIDES}
         self._live_arms: dict[str, NeroArm] = {}
         self.pending = None
         self._undo_stack: list[dict[str, list[float]]] = []
@@ -279,6 +288,9 @@ class Console:
         if selected not in SIDES:
             raise ValueError("请指定手臂")
         action, ns, cmd = parse_line(line, selected)
+        if action in SIDE_POSES and ns.preview:
+            return {"action": action, "side": selected, "q": list(SIDE_POSES[action][selected]),
+                    "command": cmd, "preview": True}
         if action in READS:
             raise ValueError("读数请直接读取")
         side = ns.arm or selected
@@ -302,10 +314,30 @@ class Console:
         _, action, side, ns, _cmd, dest = item
         if action in ("enable", "disable"):
             return self._set_power(side, action == "enable")
+        if action == "gripper":
+            return self._gripper(side, ns)
         assert dest is not None
         self._apply_joint_goals({side: dest}, ns.percent, record_undo=True)
         prefix = "离线演练 · " if not self.live else ""
         return f"{prefix}{SIDE[side]}{ACTION[action]}已执行 ({ns.percent}%)"
+
+    def _gripper(self, side: str, ns) -> str:
+        if self.live:
+            arm = self._live_arms.get(side)
+            if arm is None or not arm.connected:
+                raise ValueError(f"{SIDE[side]}未连接")
+            return gripper_command(arm, ns)
+        if ns.operation == "disable":
+            self._sim_grippers[side] = "已失能"
+        elif ns.operation != "read":
+            if ns.width_mm is not None:
+                encode_gripper("width", ns.width_mm / 1000, ns.force_n)
+                value = f"开度 {ns.width_mm:g} mm"
+            else:
+                encode_gripper("angle", ns.angle_deg, ns.force_n)
+                value = f"角度 {ns.angle_deg:g}°"
+            self._sim_grippers[side] = f"{value} · 目标夹持力 {ns.force_n:g} N"
+        return f"离线演练 · {SIDE[side]}夹爪 {self._sim_grippers[side]}"
 
     def _set_power(self, side: str, enable: bool) -> str:
         if side not in SIDES:
@@ -360,56 +392,37 @@ class Console:
                 "message": "已进入真机模式 · 请点右上角「连接设备」接入机械臂",
             }
 
-        if kind == "nudge_xyz":
+        if kind in ("nudge_xyz", "nudge_rpy"):
             target = req.get("target", "left")
             axis = int(req["axis"])
             sign = 1 if int(req["sign"]) >= 0 else -1
-            step_mm = float(req.get("step_mm", 10.0))
             speed = int(req.get("percent", 15))
-            if axis not in (0, 1, 2) or not (0.1 <= step_mm <= 200.0):
-                raise ValueError("平移参数超出范围")
+            angular = kind == "nudge_rpy"
+            arrow = "+" if sign > 0 else "−"
+            if angular:
+                degrees = float(req.get("step_deg", 5.0))
+                if axis not in (0, 1, 2) or not (0.1 <= degrees <= 60.0):
+                    raise ValueError("旋转参数超出范围")
+                step = math.radians(degrees)
+                label = f"{RPY_NAMES[axis]} {arrow}{degrees:g}°"
+            else:
+                mm = float(req.get("step_mm", 10.0))
+                if axis not in (0, 1, 2) or not (0.1 <= mm <= 200.0):
+                    raise ValueError("平移参数超出范围")
+                step = mm / 1000.0
+                label = f"平移 {arrow}{mm:g} mm ({AXIS_NAMES[axis]})"
             sides = self._active_sides(target)
             arms = self.arms
             goals: dict[str, list[float]] = {}
             for s in sides:
-                cur_q = arms[s]["q"]
                 pose = arms[s]["pose"]
-                cur_pose = [v / 1000.0 for v in pose[:3]] + [math.radians(v) for v in pose[3:]]
-                delta_sign = -sign if (target == "mirror" and s == "right" and axis == 0) else sign
-                target_pose = list(cur_pose)
-                target_pose[axis] += (delta_sign * step_mm) / 1000.0
-                goals[s] = solve_ik(cur_q, target_pose)
+                goal = jog_target(s, from_mm_deg(pose[:3], pose[3:]), axis, sign * step,
+                                  angular=angular, mirror=target == "mirror")
+                goals[s] = solve_ik(arms[s]["q"], goal)
             self._apply_joint_goals(goals, speed)
-            arrow = "+" if sign > 0 else "−"
             return {
                 "undoCount": len(self._undo_stack),
-                "message": f"{self._target_label(target)} 平移 {arrow}{step_mm:g} mm ({AXIS_NAMES[axis]})",
-            }
-
-        if kind == "nudge_rpy":
-            target = req.get("target", "left")
-            axis = int(req["axis"])
-            sign = 1 if int(req["sign"]) >= 0 else -1
-            step_deg = float(req.get("step_deg", 5.0))
-            speed = int(req.get("percent", 15))
-            if axis not in (0, 1, 2) or not (0.1 <= step_deg <= 60.0):
-                raise ValueError("旋转参数超出范围")
-            sides = self._active_sides(target)
-            arms = self.arms
-            goals = {}
-            for s in sides:
-                cur_q = arms[s]["q"]
-                pose = arms[s]["pose"]
-                cur_pose = [v / 1000.0 for v in pose[:3]] + [math.radians(v) for v in pose[3:]]
-                delta_sign = -sign if (target == "mirror" and s == "right" and axis in (0, 2)) else sign
-                target_pose = list(cur_pose)
-                target_pose[3 + axis] += math.radians(delta_sign * step_deg)
-                goals[s] = solve_ik(cur_q, target_pose)
-            self._apply_joint_goals(goals, speed)
-            arrow = "+" if sign > 0 else "−"
-            return {
-                "undoCount": len(self._undo_stack),
-                "message": f"{self._target_label(target)} {RPY_NAMES[axis]} {arrow}{step_deg:g}°",
+                "message": f"{self._target_label(target)} {label}",
             }
 
         if kind == "nudge_joint":
@@ -465,6 +478,8 @@ class Console:
             if not name:
                 raise ValueError("请提供预设名称")
             if act == "save":
+                if name in ("下使能位", "准备位"):
+                    raise ValueError("请用其他名称保存，保留固定的下使能位和准备位")
                 arms = self.arms
                 left_q = list(arms["left"]["q"]) if "left" in arms else list(EXAMPLE["left"])
                 right_q = list(arms["right"]["q"]) if "right" in arms else list(EXAMPLE["right"])
@@ -579,6 +594,10 @@ class Console:
             raise ValueError("未知操作")
 
         action, ns, cmd = parse_line(req["line"], req["side"])
+        if action in SIDE_POSES and ns.preview:
+            return {"message": pose_preview(action, ns.arm), "command": cmd}
+        if action == "gripper" and ns.operation == "read":
+            return {"message": self._gripper(ns.arm, ns), "command": cmd}
         if action not in READS:
             preview = self.prepare(req["side"], cmd)
             if req.get("direct"):
