@@ -1,11 +1,13 @@
 """Build the lightweight SDK wheel (requires only numpy at runtime)."""
 from pathlib import Path
+import runpy
 import shutil
 import subprocess
 import sys
 import tempfile
 
 root = Path(__file__).resolve().parents[1]
+version = runpy.run_path(str(root / "core/nero/version.py"))["__version__"]
 out = root / "dist"
 out.mkdir(exist_ok=True)
 
@@ -14,7 +16,8 @@ with tempfile.TemporaryDirectory() as tmp:
     package = stage / "nero_control"
     package.mkdir()
     shutil.copyfile(root / "nero_control.py", package / "__init__.py")
-    files = [root / "config/arms.json"]
+    # Installed SDK uses its own empty defaults until the operator binds a device.
+    files = []
     for tree in ("console", "core"):
         for path in (root / tree).rglob("*"):
             if (
@@ -36,7 +39,7 @@ with tempfile.TemporaryDirectory() as tmp:
         + repr(
             dict(
                 name="nero-control",
-                version="2.0.0",
+                version=version,
                 python_requires=">=3.10",
                 description="Simplified AgileX NERO dual-arm SDK & CLI for macOS.",
                 packages=["nero_control"],

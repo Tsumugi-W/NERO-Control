@@ -25,7 +25,8 @@
                             NSWindowStyleMaskMiniaturizable | NSWindowStyleMaskResizable
                     backing:NSBackingStoreBuffered
                       defer:NO];
-    self.window.title = @"NERO Control 2.0";
+    NSString *version = NSProcessInfo.processInfo.environment[@"NERO_CONTROL_VERSION"];
+    self.window.title = version ? [@"NERO Control " stringByAppendingString:version] : @"NERO Control";
     self.window.releasedWhenClosed = NO;
     self.window.minSize = NSMakeSize(1020, 690);
     self.window.delegate = self;

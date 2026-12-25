@@ -18,8 +18,8 @@ from nero.arm import DualArm, NeroArm
 from nero.protocol import PARK_DEG, READY_DEG
 from nero.cli import ACTIONS, main as cli_main, status
 from nero.kinematics import BOUNDS, INITIAL_DEG, ZERO_DEG, fk_deg, jacobian_rank, solve_ik
+from nero.version import __version__
 
-__version__ = "2.0.0"
 __all__ = [
     "NeroArm",
     "DualArm",

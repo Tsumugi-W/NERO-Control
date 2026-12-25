@@ -1,18 +1,46 @@
-# NERO Control 2.0
+# NERO Control 2.0.1
 
-**松灵 NERO 双臂的轻量级 macOS 控制台与 Python SDK** · Apple Silicon · 原生 `IOUSBHost` gs_usb · WebKit · MuJoCo
+**松灵 NERO 双臂上位机与 Python SDK** · Apple 芯片 Mac（团队使用 M5） · 2026-12-25
 
-支持**单臂/双臂长连接实时控制**、任意 USB 端口接入、后台流式反馈、图形界面预览与脚本化控制，不再强绑 USB 口、底盘或固定固件字节。
+## 在另一台 Mac 上打开 App
 
-## 快速开始
+**[下载 NERO Control 2.0.1 · Mac App（约 20 MB）](https://github.com/Tsumugi-W/NERO-Control/raw/refs/heads/main/macOS/NERO-Control-2.0.1-macOS-arm64.zip)**
 
-需要 macOS（Apple Silicon）和 Xcode Command Line Tools（`xcode-select --install`），Python 3.10+ 即可。
+1. 解压下载的 ZIP，将 `NERO Control.app` 拖到「应用程序」。
+2. 双击打开。窗口标题应为 **NERO Control 2.0.1**，默认进入「离线演练」。看到双臂模型和左右臂坐标就说明启动成功。无需安装 Python、Xcode 或连接机械臂。
+3. 如果已经下载整个仓库，解压仓库后直接双击根目录的 `启动上位机.command`，它会在没有项目虚拟环境时自动解压并打开随附的 App。也可以手动解压 [macOS 目录](macOS/) 中的同一份 ZIP。
+
+此包使用本地签名，未做 Apple 公证。若系统提示无法验证开发者，请先确认文件来自本仓库，再按 [Apple 的首次打开说明](https://support.apple.com/zh-cn/guide/mac-help/mh40616/mac) 在「系统设置 → 隐私与安全性」中处理。无需关闭系统安全保护。
+
+![NERO Control 2.0.1 独立 App 的离线演练界面](docs/console-2.0.1.png)
+
+### 第一次使用真机前
+
+App 不携带开发电脑的设备序列号。由现场操作员在「真机操控 → 连接设备」中核对左右臂对应的 USB-CAN 序列号并分侧绑定。独立 App 和已安装的 SDK 使用 `~/Library/Application Support/NERO-Control/arms.json`，源码运行使用仓库内的 `config/arms.json`。
+
+> **已知问题**　左臂重新标零后，原下使能位（Park）已经不适用，复核前请勿在真机调用。准备位和点到点路径也待复核。现场还反馈 UI 选择 5% 后运动仍较快、单关节操作疑似无响应。本次发布只更新打包和启动流程，以上问题尚未修复。
+
+## SDK 与源码开发
+
+只使用 App 可跳过本节。仓库包含完整的 Python SDK、上位机界面、Mac 窗口和构建脚本。源码开发使用 Apple 芯片 Mac、Python 3.10+（本次使用 3.13）和 Xcode Command Line Tools。以下命令均在仓库根目录执行。
+
+**只安装 SDK** 时，在 Python 虚拟环境中执行以下命令。安装包也可以[单独下载](https://github.com/Tsumugi-W/NERO-Control/raw/refs/heads/main/macOS/nero_control-2.0.1-py3-none-any.whl)。
+
+```sh
+python -m pip install macOS/nero_control-2.0.1-py3-none-any.whl
+nero-control ready --arm right --preview
+```
+
+**从源码运行上位机** 时，先准备项目虚拟环境。
 
 ```sh
 python3 -m venv .venv
 source .venv/bin/activate
 python -m pip install -r requirements.txt
+python studio.py
 ```
+
+此后可双击 `启动上位机.command` 使用项目的 `.venv` 启动最新源码。重新打包见[开发与构建说明](HANDOFF.md)。
 
 ### 1. 扫描并绑定 USB-CAN 适配器（gs_usb）
 
@@ -48,18 +76,14 @@ with DualArm(speed=15) as robot:
 * `move_j(..., wait=False)`（默认）会立即下发目标，支持高频率连续点动或流式轨迹发送。
 * 无硬件也可直接调用 `rehearsal()` 或 `rank()` / `fk_deg()` / `solve_ik()`。
 
-### 3. 启动图形界面
-
-```sh
-python studio.py
-```
+### 3. 上位机坐标与操作
 
 上位机与终端的 `read`、`position` 和对应脚本统一使用**机身坐标系**。从机器人自身看，+X 向右、+Y 向前、+Z 向上。法兰绝对位置以模型底盘中心在地面的投影为原点。旧的单臂基座坐标不能直接填入 `--xyz-mm` 或 `--rpy-deg`。底层 Python 接口 `NeroArm.status()`、`move_p()` 和 `offset()` 仍使用各臂基座坐标系。
 
 双臂同向时两侧法兰执行相同位移或转角。镜像以左臂为准，右臂反转 X 位移以及 Pitch、Yaw 转角。姿态点动绕各自法兰中心、沿机身 X、Y、Z 轴方向旋转。
 
 * 支持**离线演练**与**真机实时长连接**两种模式；真机模式下点击右上角 **连接设备** 可直接扫描/下拉绑定序列号。
-* 勾选面板右上角 **直接执行** 可跳过二次弹窗，点按 `+`/`−` 直接点动（真机下使能仍保留安全确认）。
+* 在「左臂」「右臂」「双臂同向」「左右镜像」中选择控制对象。W/S 前后、A/D 左右、E/Q 上下。正视图里机器人的右侧在画面左侧。
 
 ### 4. 终端命令
 
@@ -109,7 +133,10 @@ Python 提供 `arm.get_gripper_status()`、`arm.move_gripper_m(value, force)`、
 | `core/nero/protocol.py` | NERO CAN 帧编解码与线程安全实时状态容器 `ArmState` |
 | `core/nero/kinematics.py` | 纯 NumPy NERO MDH 正运动学、雅可比秩与局部阻尼最小二乘逆解 |
 | `core/nero/arm.py`、`cli.py` | 长连接 `NeroArm` / `DualArm` SDK 与终端 CLI |
-| `console/`、`studio.py`、`native/window.m`、`ui/` | MuJoCo 无头 3D CPU 渲染、WebKit 本地窗口与实时推送界面 |
+| `core/nero/body.py` | 左右臂基座与机身间的坐标变换、同向与镜像增量 |
+| `console/`、`studio.py` | 上位机控制逻辑、MuJoCo 预览与实时反馈 |
+| `ui/`、`native/window.m` | HTML、CSS、JavaScript 操作界面和 macOS WebKit 窗口 |
+| `tools/build_mac.py`、`tools/build_sdk.py`、`macOS/` | App 和 SDK 打包脚本及可下载的版本文件 |
 
 ## 测试与检查
 

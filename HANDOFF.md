@@ -11,9 +11,15 @@
 
 ## 构建独立应用与 Wheel
 
+在 Apple 芯片 Mac 的 Python 3.13 虚拟环境中执行。仅使用上位机可直接[下载独立 App](README.md#在另一台-mac-上打开-app)。
+
 ```sh
-python -m pip install -r tools/requirements-build.txt
+python -m pip install -r requirements.txt -r tools/requirements-build.txt
 python tools/build_mac.py
 python tools/build_sdk.py
-python tools/check_wheel.py dist/nero_control-2.0.0-py3-none-any.whl
+python tools/check_wheel.py dist/nero_control-2.0.1-py3-none-any.whl
+dist/NERO\ Control.app/Contents/MacOS/NERO\ Control --check-package
+dist/NERO\ Control.app/Contents/MacOS/NERO\ Control --ui-test /tmp/nero-ui.png
 ```
+
+版本号由 `core/nero/version.py` 提供。发布时同步更新 `启动上位机.command` 的版本、README 下载链接和本页的文件名。将验证过的 ZIP 和 wheel 从 `dist/` 复制到 `macOS/`。构建过程不读取本机设备绑定和自定义预设。面向团队分发的是解压后可独立运行的 App，使用本地签名，未公证。

@@ -33,5 +33,7 @@ local/
 *.bundle
 *.whl
 *.zip
+!macOS/NERO-Control-*-macOS-arm64.zip
+!macOS/nero_control-*-py3-none-any.whl
 *.dmg
 *.egg-info/

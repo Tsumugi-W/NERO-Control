@@ -15,6 +15,7 @@ import traceback
 
 from console import ROOT
 from console.controller import Console, SIDES
+from nero.version import __version__
 
 os.environ["MUJOCO_GL"] = "disable"
 FROZEN = getattr(sys, "frozen", False)
@@ -105,7 +106,8 @@ def run(capture: str | None = None) -> int:
         if capture:
             argv.append(str(Path(capture).resolve()))
         with subprocess.Popen(
-            argv, stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, encoding="utf-8"
+            argv, stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, encoding="utf-8",
+            env={**os.environ, "NERO_CONTROL_VERSION": __version__},
         ) as child:
             watchdog = None
             if capture:
