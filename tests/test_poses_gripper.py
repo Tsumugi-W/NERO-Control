@@ -1,5 +1,6 @@
 """Park, Ready and AGX gripper regression tests. MemoryBus only."""
 from contextlib import redirect_stdout
+import importlib.util
 import io
 from pathlib import Path
 import struct
@@ -9,16 +10,17 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import nero_control as sdk
+from console.model import pose_data
 from gsusb.bus import MemoryBus
 from nero import cli
-from nero.protocol import ArmState, ID_GRIPPER, ID_GRIPPER_CMD, IDS_JOINT_CMD, ID_MODE, encode_gripper
+from nero.protocol import ArmState, ID_GRIPPER, ID_GRIPPER_CMD, IDS_JOINT_CMD, ID_MODE, PARK_DEG, encode_gripper
 from tests.test_arm import _inject_arm_state
 
 
 class PoseTests(unittest.TestCase):
     def test_four_presets_and_motion_frames(self):
         cases = {
-            ("left", "park"): [94286, 91236, 6825, 1555, 1336, 8329, -15810],
+            ("left", "park"): [4286, 91236, 6825, 1555, 1336, 8329, -15810],
             ("right", "park"): [3423, 92791, -2793, 7361, -7175, -1705, -1411],
             ("left", "ready"): [-3550, 44240, -76290, 110010, 105910, 1020, 58370],
             ("right", "ready"): [3680, 44330, 75900, 110530, -106640, 70, 58290],
@@ -53,6 +55,18 @@ class PoseTests(unittest.TestCase):
                     panel.handle(dict(kind="command", side=side, line=line, direct=True))
                     self.assertEqual(panel.arms[side]["q"], list(sdk.READY_DEG[side]))
                     self.assertIsNone(panel.pending)
+
+    @unittest.skipUnless(importlib.util.find_spec("mujoco"), "mujoco not installed")
+    def test_both_park_poses_hang_vertically_downward(self):
+        _, data = pose_data(PARK_DEG["left"], PARK_DEG["right"], mount_corrected=False)
+        for side in ("left", "right"):
+            shoulder = data.body(f"{side}_link1").xpos
+            elbow = data.body(f"{side}_link4").xpos
+            wrist = data.body(f"{side}_link7").xpos
+            tip = data.site(f"{side}_tcp").xpos
+            self.assertTrue(shoulder[2] > elbow[2] > wrist[2] > tip[2])
+            self.assertLess(tip[2] - shoulder[2], -0.68)
+            self.assertLess(abs(tip[1] - shoulder[1]), 0.15)
 
 
 class GripperTests(unittest.TestCase):

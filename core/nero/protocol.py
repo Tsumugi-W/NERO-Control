@@ -22,9 +22,10 @@ BOUNDS: tuple[tuple[float, float], ...] = (
 ZERO_DEG: tuple[float, ...] = (0.0,) * 7
 INITIAL_DEG: tuple[float, ...] = (0.0, 2.0, 2.0, 2.0, 2.0, 0.0, 0.0)
 # Individual side-mounted arms, absolute J1–J7 in degrees. Park is motion only.
-# 2026-12-14 20:48:12 paired CAN observation, not a verified load-bearing rest.
+# Left J1 shifted by -90° from the 2026-12-14 observation to match the re-zeroed
+# symmetric shoulder frame used by READY_DEG and INITIAL_DEG.
 PARK_DEG = {
-    "left": (94.286, 91.236, 6.825, 1.555, 1.336, 8.329, -15.810),
+    "left": (4.286, 91.236, 6.825, 1.555, 1.336, 8.329, -15.810),
     "right": (3.423, 92.791, -2.793, 7.361, -7.175, -1.705, -1.411),
 }
 # Original console 准备位.
