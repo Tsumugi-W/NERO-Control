@@ -21,6 +21,7 @@ from nero.messages import ACTION, SIDE, STATE, status_words
 from nero.protocol import (
     BOUNDS, INITIAL_DEG, MAX_TRAVEL_DEG, SIDE_POSES, ZERO_DEG, encode_gripper, validate_joints, validate_speed,
 )
+from nero.version import __updated__, __version__
 
 SCRIPTS = {
     "nero_read_status.py": "read",
@@ -262,7 +263,7 @@ class Console:
             arm = self._live_arms.get(s)
             if arm is None or not arm.connected:
                 raise ValueError(f"{SIDE[s]}未连接")
-            arm.move_j(q, speed=speed, wait=False)
+            arm.move_j(q, speed=speed, wait=False, force_mode=True)
 
     def connect_arm(self, side: str, serial: str | None = None) -> dict:
         if not self.allow_live:
@@ -371,6 +372,8 @@ class Console:
                 "limits": [list(b) for b in BOUNDS],
                 "config": load_config(),
                 "presets": list(self._presets.keys()),
+                "version": __version__,
+                "updated": __updated__,
                 "undoCount": len(self._undo_stack),
                 "message": "遥控器就绪 · 离线演练模式（点击方向键或按 WASD/QE 即可操作）",
             }
@@ -454,7 +457,8 @@ class Console:
                 for s, arm in self._live_arms.items():
                     if arm.connected and arm.joints is not None:
                         try:
-                            arm.move_j(arm.joints, speed=10, wait=False)
+                            arm.move_j(arm.joints, speed=1, wait=False, force_mode=True)
+                            arm._mode_sent_speed = None
                             held.append(SIDE[s])
                         except Exception:
                             pass

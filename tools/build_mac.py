@@ -35,8 +35,11 @@ licenses = out / "licenses"
 licenses.mkdir(exist_ok=True)
 shutil.copyfile("LICENSE", licenses / "NERO-Control.txt")
 shutil.copyfile(Path(sysconfig.get_path("stdlib")) / "LICENSE.txt", licenses / "Python.txt")
-for package in ("mujoco", "numpy", "typing_extensions", "pyinstaller"):
-    dist = metadata.distribution(package)
+for package in ("mujoco", "mujoco-core", "numpy", "typing_extensions", "pyinstaller"):
+    try:
+        dist = metadata.distribution(package)
+    except metadata.PackageNotFoundError:
+        continue
     for path in dist.files or ():
         if ".dist-info/" in str(path) and path.name.lower().startswith(("license", "notice", "copying")):
             shutil.copyfile(dist.locate_file(path), licenses / (package + "-" + path.name))

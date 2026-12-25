@@ -25,7 +25,7 @@ const state = {
   target: "left",
   distMm: 10,
   degStep: 5,
-  speed: 15,
+  speed: 5,
   subTab: "rpy",
   joint: 1,
   undoCount: 0,
@@ -94,27 +94,76 @@ function updateHeader() {
 
 function renderReadout() {
   const activeSides = (state.target === 'left' || state.target === 'right') ? [state.target] : ['left', 'right'];
-  $('#readoutBody').innerHTML = ['left', 'right'].map(side => {
+  const tbody = $('#readoutBody');
+  if (!tbody.querySelector('tr[data-side-row]')) {
+    tbody.innerHTML = ['left', 'right'].map(side =>
+      '<tr data-side-row="' + side + '">' +
+        '<td><span class="armCell" data-pick="' + side + '"><span class="dot ' + side + '"></span>' + SIDES[side] + '</span></td>' +
+        '<td data-col="x">—</td><td data-col="y">—</td><td data-col="z">—</td>' +
+        '<td data-col="rank">—</td><td data-col="en">—</td>' +
+        '<td><span class="statusBadge off" data-col="status">未连接</span></td>' +
+        '<td><button class="miniBtn" data-detail="' + side + '">关节 ↗</button></td>' +
+      '</tr>'
+    ).join('');
+    $$('[data-pick]').forEach(el => el.onclick = () => selectTarget(el.dataset.pick));
+    $$('[data-detail]').forEach(btn => btn.onclick = () => openArmDetail(btn.dataset.detail));
+  }
+  ['left', 'right'].forEach(side => {
+    const tr = tbody.querySelector('tr[data-side-row="' + side + '"]');
+    if (!tr) return;
     const d = state.arms[side];
-    const sel = activeSides.includes(side) ? ' class="selected"' : '';
+    tr.classList.toggle('selected', activeSides.includes(side));
     const enCount = d ? d.bits.reduce((a, b) => a + b, 0) : 0;
     const warning = d && d.feedback_warning;
     const badgeCls = !d ? 'off' : (warning || d.code.slice(2, 4) !== '00' ? 'warn' : '');
     const badgeTxt = !d ? '未连接' : (d.singular ? '奇异点' : d.state);
-    return '<tr' + sel + '>' +
-      '<td><span class="armCell" data-pick="' + side + '"><span class="dot ' + side + '"></span>' + SIDES[side] + '</span></td>' +
-      '<td>' + (d ? fmt(d.pose[0], 1) : '—') + '</td>' +
-      '<td>' + (d ? fmt(d.pose[1], 1) : '—') + '</td>' +
-      '<td>' + (d ? fmt(d.pose[2], 1) : '—') + '</td>' +
-      '<td>' + (d ? d.rank + '/6' : '—') + '</td>' +
-      '<td>' + (d ? enCount + '/7' : '—') + '</td>' +
-      '<td><span class="statusBadge ' + badgeCls + '" title="' + safe(d ? d.detail : '') + '">' +
-      safe(badgeTxt) + (warning ? ' · 反馈越界' : '') + '</span></td>' +
-      '<td><button class="miniBtn" data-detail="' + side + '">关节 ↗</button></td>' +
-      '</tr>';
-  }).join('');
-  $$('[data-pick]').forEach(el => el.onclick = () => selectTarget(el.dataset.pick));
-  $$('[data-detail]').forEach(btn => btn.onclick = () => openArmDetail(btn.dataset.detail));
+    tr.querySelector('[data-col="x"]').textContent = d ? fmt(d.pose[0], 1) : '—';
+    tr.querySelector('[data-col="y"]').textContent = d ? fmt(d.pose[1], 1) : '—';
+    tr.querySelector('[data-col="z"]').textContent = d ? fmt(d.pose[2], 1) : '—';
+    tr.querySelector('[data-col="rank"]').textContent = d ? d.rank + '/6' : '—';
+    tr.querySelector('[data-col="en"]').textContent = d ? enCount + '/7' : '—';
+    const badge = tr.querySelector('[data-col="status"]');
+    badge.className = 'statusBadge ' + badgeCls;
+    badge.title = d ? d.detail : '';
+    badge.textContent = badgeTxt + (warning ? ' · 反馈越界' : '');
+  });
+}
+
+function updateJointDeck() {
+  const deck = $('#subDeck');
+  const refSide = state.target === 'right' ? 'right' : 'left';
+  const d = state.arms[refSide];
+  if (!deck.querySelector('.jointDeck')) {
+    deck.innerHTML =
+      '<div class="jointDeck">' +
+        '<div class="jointPills">' +
+          Array.from({ length: 7 }, (_, i) => {
+            const j = i + 1;
+            return '<button data-joint="' + j + '" aria-pressed="false"><b>J' + j + '</b><small>—</small></button>';
+          }).join('') +
+        '</div>' +
+        '<div class="jointJog">' +
+          '<button data-jjog="-1"></button>' +
+          '<button data-jjog="1"></button>' +
+        '</div>' +
+      '</div>';
+    $$('[data-joint]').forEach(b => b.onclick = () => { state.joint = +b.dataset.joint; updateJointDeck(); });
+    $$('[data-jjog]').forEach(b => b.onclick = () => {
+      flashBtn(b);
+      request({ kind: 'nudge_joint', target: state.target, joint: state.joint, sign: +b.dataset.jjog, step_deg: state.degStep, percent: state.speed });
+    });
+  }
+  $$('[data-joint]').forEach((b, i) => {
+    const j = i + 1;
+    b.setAttribute('aria-pressed', String(state.joint === j));
+    b.querySelector('small').textContent = d ? fmt(d.q[i], 1) + '°' : '—';
+  });
+  const dec = deck.querySelector('[data-jjog="-1"]');
+  const inc = deck.querySelector('[data-jjog="1"]');
+  dec.dataset.act = 'joint ' + state.joint + ' -1';
+  dec.textContent = '− 减小 J' + state.joint + ' (' + state.degStep + '°)';
+  inc.dataset.act = 'joint ' + state.joint + ' 1';
+  inc.textContent = '+ 增加 J' + state.joint + ' (' + state.degStep + '°)';
 }
 
 function renderSubDeck() {
@@ -137,27 +186,7 @@ function renderSubDeck() {
   }
 
   if (state.subTab === 'joint') {
-    const refSide = state.target === 'right' ? 'right' : 'left';
-    const d = state.arms[refSide];
-    deck.innerHTML =
-      '<div class="jointDeck">' +
-        '<div class="jointPills">' +
-          Array.from({ length: 7 }, (_, i) => {
-            const j = i + 1;
-            const val = d ? fmt(d.q[i], 1) + '°' : '—';
-            return '<button data-joint="' + j + '" aria-pressed="' + (state.joint === j) + '"><b>J' + j + '</b><small>' + val + '</small></button>';
-          }).join('') +
-        '</div>' +
-        '<div class="jointJog">' +
-          '<button data-jjog="-1" data-act="joint ' + state.joint + ' -1">− 减小 J' + state.joint + ' (' + state.degStep + '°)</button>' +
-          '<button data-jjog="1" data-act="joint ' + state.joint + ' 1">+ 增加 J' + state.joint + ' (' + state.degStep + '°)</button>' +
-        '</div>' +
-      '</div>';
-    $$('[data-joint]').forEach(b => b.onclick = () => { state.joint = +b.dataset.joint; renderSubDeck(); });
-    $$('[data-jjog]').forEach(b => b.onclick = () => {
-      flashBtn(b);
-      request({ kind: 'nudge_joint', target: state.target, joint: state.joint, sign: +b.dataset.jjog, step_deg: state.degStep, percent: state.speed });
-    });
+    updateJointDeck();
     return;
   }
 
@@ -206,6 +235,8 @@ window.receive = r => {
   state.mountCorrected = !!r.mount_corrected;
   if (r.config) state.config = r.config;
   if (r.presets) state.presets = r.presets;
+  if (r.version) $('#buildVer').textContent = 'v' + r.version;
+  if (r.updated) $('#buildTime').textContent = r.updated;
   if (typeof r.undoCount === 'number') state.undoCount = r.undoCount;
 
   if ('image' in r) {
@@ -225,7 +256,7 @@ window.receive = r => {
   if (r.push) {
     updateHeader();
     renderReadout();
-    if (state.subTab === 'joint') renderSubDeck();
+    if (state.subTab === 'joint') updateJointDeck();
     return;
   }
 
@@ -491,6 +522,15 @@ async function exercise() {
     const lx0 = state.arms.left.pose[0], rx0 = state.arms.right.pose[0];
     await click('[data-act="xyz 0 1"]');
     assert(state.arms.left.pose[0] > lx0 + 5 && state.arms.right.pose[0] < rx0 - 5, 'mirror X nudge');
+    await click('[data-target="left"]');
+    await click('[data-sub="joint"]');
+    const jogBtn = $('[data-jjog="1"]');
+    const rowEl = $('tr[data-side-row="left"]');
+    window.receive({ push: true, live: state.live, arms: state.arms, connected: state.connected, view: state.view, mount_corrected: state.mountCorrected });
+    assert($('[data-jjog="1"]') === jogBtn && $('tr[data-side-row="left"]') === rowEl, 'push preserves DOM nodes');
+    const j1Before = state.arms.left.q[0];
+    await click('[data-jjog="1"]');
+    assert(Math.abs(state.arms.left.q[0] - (j1Before + state.degStep)) < 0.05, 'single joint jog');
     await click('#stopBtn');
     post({ kind: 'finished', result: 'UI PASS' });
   } catch (e) {

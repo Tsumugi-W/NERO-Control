@@ -150,6 +150,29 @@ class PersistentArmTests(unittest.TestCase):
             self.assertEqual(resolve_serial("left", config_path=path), ("ABC123", 1_000_000))
             self.assertEqual(resolve_serial("left", "OVERRIDE", config_path=path), ("OVERRIDE", 1_000_000))
 
+    def test_speed_mode_settle_force_and_reenable(self):
+        bus, _ = self._make_simulated_bus([-3.55, 44.24, -76.29, 110.01, 105.91, 1.02, 58.37])
+        with NeroArm("left", serial="TEST-SN-1", speed=5, bus=bus, mode_settle_s=0.02) as arm:
+            arm.enable(wait=True)
+            arm.move_j([0.0, 2.0, 2.0, 2.0, 2.0, 0.0, 0.0], speed=1, wait=True, force_mode=True)
+            mode_frames = [f for f in bus.sent if f.can_id == ID_MODE]
+            first_joint_idx = next(i for i, f in enumerate(bus.sent) if f.can_id == IDS_JOINT_CMD[0])
+            self.assertEqual(len(mode_frames), 2)
+            self.assertEqual(mode_frames[0].data[:3], bytes([1, 0xFF, 1]))
+            self.assertEqual(mode_frames[1].data[:3], bytes([1, 1, 1]))
+            # Verify settle delay between mode frames and joint command
+            self.assertGreaterEqual(bus.sent[first_joint_idx].timestamp - mode_frames[0].timestamp, 0.015)
+
+            # Force mode resends 0x151 even at the same speed (used by GUI interactive clicks)
+            arm.move_j([1.0, 2.0, 2.0, 2.0, 2.0, 0.0, 0.0], speed=1, wait=True, force_mode=True)
+            self.assertEqual(sum(1 for f in bus.sent if f.can_id == ID_MODE), 4)
+
+            # Re-enabling clears cached mode speed so next move always resends 0x151
+            arm.enable(wait=True)
+            self.assertIsNone(arm._mode_sent_speed)
+            arm.move_j([0.0, 2.0, 2.0, 2.0, 2.0, 0.0, 0.0], speed=1, wait=True)
+            self.assertEqual(sum(1 for f in bus.sent if f.can_id == ID_MODE), 6)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -47,6 +47,7 @@ class NeroArm:
         speed: int | None = None,
         bus=None,
         max_travel_deg: float = MAX_TRAVEL_DEG,
+        mode_settle_s: float = 0.02,
     ) -> None:
         if side not in ROLES:
             raise ValueError("机械臂侧别必须为 left 或 right")
@@ -58,6 +59,7 @@ class NeroArm:
         self.bitrate: int = int(bitrate or cfg["bitrate"])
         self._speed: int = validate_speed(speed if speed is not None else cfg["speed_percent"])
         self.max_travel_deg = float(max_travel_deg)
+        self.mode_settle_s = max(0.0, float(mode_settle_s))
 
         self._injected_bus = bus
         self._bus = None
@@ -155,7 +157,12 @@ class NeroArm:
     def _ensure_mode(self, percent: int | None = None, *, force: bool = False) -> int:
         spd = validate_speed(self._speed if percent is None else percent)
         if force or self._mode_sent_speed != spd:
-            self._send_frames(encode_mode(spd, move_mode=1))
+            frames = encode_mode(spd, move_mode=1)
+            gap = self.mode_settle_s / len(frames) if self.mode_settle_s > 0 else 0.0
+            for cid, data in frames:
+                self._send_frames([(cid, data)])
+                if gap > 0:
+                    time.sleep(gap)
             self._mode_sent_speed = spd
         return spd
 
@@ -281,6 +288,7 @@ class NeroArm:
             self.connect(wait_feedback=0.5)
         try:
             self._send_frames(encode_enable(True))
+            self._mode_sent_speed = None
             if wait:
                 deadline = time.monotonic() + timeout
                 while time.monotonic() < deadline:
@@ -339,6 +347,7 @@ class NeroArm:
         wait: bool = False,
         tol_deg: float = 0.5,
         timeout: float = 30.0,
+        force_mode: bool = False,
     ) -> dict:
         """Send a 7-axis MOVE_J target in degrees.
 
@@ -355,7 +364,7 @@ class NeroArm:
                 travel = max(abs(a - b) for a, b in zip(q, target))
                 if travel > self.max_travel_deg:
                     raise ValueError(f"单次最大关节行程 {travel:.1f}° 超过上限 {self.max_travel_deg:g}°")
-            self._ensure_mode(speed)
+            self._ensure_mode(speed, force=force_mode)
             self._send_frames(encode_joint_target(target))
             if wait or transient:
                 return self.wait_until_reached(target, tol_deg=tol_deg, timeout=timeout)
