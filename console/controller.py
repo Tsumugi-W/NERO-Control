@@ -522,6 +522,19 @@ class Console:
             msg = self._set_power(side, enable)
             return {"undoCount": len(self._undo_stack), "message": msg}
 
+        if kind == "reset":
+            side = req.get("side")
+            if side not in SIDES:
+                raise ValueError("请指定 left 或 right")
+            if not self.live:
+                self.sim[side] = _sim_card(side, self.sim[side]["q"], enabled=all(self.sim[side]["bits"]))
+                return {"undoCount": len(self._undo_stack), "message": f"离线 · {SIDE[side]}状态已复位"}
+            arm = self._live_arms.get(side)
+            if arm is None or not arm.connected:
+                raise ValueError(f"{SIDE[side]}未连接")
+            snap = arm.reset()
+            return {"undoCount": len(self._undo_stack), "message": f"{SIDE[side]}已发送复位指令 · {snap['detail']}"}
+
         if kind == "scan_usb":
             adapters = scan()
             return {

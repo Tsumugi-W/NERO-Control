@@ -23,6 +23,7 @@ from nero.protocol import (
     ID_ENABLE,
     ID_FIRMWARE,
     ID_MODE,
+    ID_MOTION_CTRL,
     ID_STATUS,
     IDS_JOINTS,
     IDS_JOINT_CMD,
@@ -172,6 +173,46 @@ class PersistentArmTests(unittest.TestCase):
             self.assertIsNone(arm._mode_sent_speed)
             arm.move_j([0.0, 2.0, 2.0, 2.0, 2.0, 0.0, 0.0], speed=1, wait=True)
             self.assertEqual(sum(1 for f in bus.sent if f.can_id == ID_MODE), 6)
+
+    def test_enable_switches_from_standby_to_can_ctrl_and_reset(self):
+        sim = {"q": list(INITIAL_DEG), "ctrl_mode": 0, "enabled": False}
+
+        def push_state(bus):
+            bus.inject(ID_STATUS, bytes([sim["ctrl_mode"], 0 if sim["enabled"] else 6, 1, 0, 0, 0, 0, 0]))
+            raw = struct.pack(">7i4x", *[round(v * 1000) for v in sim["q"]])
+            for i, cid in enumerate(IDS_JOINTS):
+                bus.inject(cid, raw[8 * i : 8 * i + 8])
+            flag = 64 if sim["enabled"] else 0
+            for cid in IDS_LOW:
+                bus.inject(cid, struct.pack(">HhbBH", 240, 30, 32, flag, 0))
+
+        def on_send(bus, frame):
+            if frame.can_id == ID_MODE and frame.data[0] == 1:
+                sim["ctrl_mode"] = 1
+                push_state(bus)
+            elif frame.can_id == ID_ENABLE and frame.data[1] == 2:
+                # Real NERO ignores 0x471 if not in CAN_CTRL (1)
+                if sim["ctrl_mode"] == 1:
+                    sim["enabled"] = True
+                    push_state(bus)
+
+        bus = MemoryBus(on_send=on_send)
+        push_state(bus)
+        with NeroArm("left", serial="TEST-SN-1", speed=5, bus=bus) as arm:
+            snap = arm.enable(wait=True, timeout=1.0)
+            self.assertTrue(snap["enabled"])
+            self.assertEqual(snap["ctrl_mode"], 1)
+            arm.reset(settle=0.0)
+            self.assertTrue(any(f.can_id == ID_MOTION_CTRL and f.data[0] == 2 for f in bus.sent))
+
+    def test_enable_timeout_raises_diagnostic_error(self):
+        bus = MemoryBus()
+        _inject_arm_state(bus, INITIAL_DEG, enabled=False)
+        with NeroArm("left", serial="TEST-SN-1", speed=5, bus=bus) as arm:
+            with self.assertRaises(RuntimeError) as ctx:
+                arm.enable(wait=True, timeout=0.15)
+            self.assertIn("上使能未完成", str(ctx.exception))
+            self.assertIn("J1", str(ctx.exception))
 
 
 if __name__ == "__main__":

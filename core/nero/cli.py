@@ -21,6 +21,7 @@ ACTIONS = {
     "firmware": "查询固件版本",
     "enable": "单臂上使能",
     "disable": "单臂下使能",
+    "reset": "单臂状态复位 / 急停恢复",
     "initial": "回初始位 (0, 2, 2, 2, 2, 0, 0)",
     "park": "回本臂下使能位（仅移动，保持使能状态）",
     "ready": "回本臂准备位",
@@ -212,6 +213,10 @@ def main(action: str, argv: list[str] | None = None) -> int:
         if action == "disable":
             snap = arm.disable(wait=True)
             print(f"{SIDE[args.arm]}下使能完成，使能位:", snap["bits"])
+            return 0
+        if action == "reset":
+            snap = arm.reset()
+            print(f"{SIDE[args.arm]}已发送复位指令，当前状态:", snap["detail"])
             return 0
 
         wait = not args.no_wait

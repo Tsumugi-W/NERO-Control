@@ -17,11 +17,13 @@ from .protocol import (
     READY_DEG,
     ZERO_DEG,
     ArmState,
+    encode_can_ctrl,
     encode_enable,
     encode_firmware_query,
     encode_gripper,
     encode_joint_target,
     encode_mode,
+    encode_reset,
     validate_joints,
     validate_speed,
 )
@@ -281,21 +283,61 @@ class NeroArm:
             if transient:
                 self.disconnect()
 
-    def enable(self, *, wait: bool = True, timeout: float = 2.0) -> dict:
-        """Enable all 7 arm joints."""
+    def reset(self, *, settle: float = 0.2) -> dict:
+        """Send 0x150 reset/recovery to clear E-stop or fault state."""
         transient = not self.connected
         if transient:
             self.connect(wait_feedback=0.5)
         try:
+            self._send_frames(encode_reset())
+            self._mode_sent_speed = None
+            if settle > 0:
+                time.sleep(settle)
+            return self.status()
+        finally:
+            if transient:
+                self.disconnect()
+
+    def enable(self, *, wait: bool = True, timeout: float = 2.0) -> dict:
+        """Switch into CAN control mode if needed, then enable all 7 arm joints."""
+        transient = not self.connected
+        if transient:
+            self.connect(wait_feedback=0.5)
+        try:
+            # Align with official pyAgxArm v112+: ensure ctrl_mode == CAN_CTRL (1) before 0x471.
+            can_deadline = time.monotonic() + 0.3
+            toggle = 1
+            while time.monotonic() < can_deadline:
+                snap = self.status()
+                if snap["ready"] and snap["ctrl_mode"] == 1:
+                    break
+                self._send_frames(encode_can_ctrl(self._speed, can_push=toggle))
+                toggle ^= 1
+                time.sleep(0.02)
+
             self._send_frames(encode_enable(True))
             self._mode_sent_speed = None
             if wait:
                 deadline = time.monotonic() + timeout
+                retried = False
                 while time.monotonic() < deadline:
                     snap = self.status()
                     if snap["enabled"]:
                         return snap
+                    if not retried and deadline - time.monotonic() < timeout * 0.65:
+                        if snap["ready"] and snap["ctrl_mode"] != 1:
+                            self._send_frames(encode_can_ctrl(self._speed, can_push=1))
+                            time.sleep(0.02)
+                        self._send_frames(encode_enable(True))
+                        retried = True
                     time.sleep(0.03)
+                snap = self.status()
+                if not snap["enabled"]:
+                    off = "、".join(f"J{i}" for i, b in enumerate(snap["bits"], 1) if not b)
+                    raise RuntimeError(
+                        f"{ROLES[self.side]}上使能未完成（{sum(snap['bits'])}/7，"
+                        f"未使能: {off or '无反馈'} · {snap['detail']}）"
+                    )
             return self.status()
         finally:
             if transient:

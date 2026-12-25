@@ -354,35 +354,45 @@ $('#gripperBtn').onclick = () => {
   });
 };
 
-function openPowerModal() {
+function openPowerModal(note = '', isErr = false) {
   const blocks = ['left', 'right'].map(side => {
     const d = state.arms[side];
-    const enabled = d && d.bits.every(Boolean);
-    return '<div class="modalBox"><div class="modalRow"><strong><span class="dot ' + side + '"></span> ' + SIDES[side] + '</strong><span class="muted">' + (d ? (enabled ? '7/7 已使能' : '未全部使能') : '未连接') + '</span></div>' +
+    const enCount = d ? d.bits.reduce((a, b) => a + b, 0) : 0;
+    const enabled = d && enCount === 7;
+    const summary = !d ? '未连接' : (enCount + '/7 ' + (enabled ? '已使能' : '未全部使能'));
+    const detailLine = d ? '<p class="muted" style="margin:4px 0 8px">' + safe(d.detail) + '</p>' : '';
+    return '<div class="modalBox"><div class="modalRow"><strong><span class="dot ' + side + '"></span> ' + SIDES[side] + '</strong><span class="' + (d && !enabled ? 'bad' : 'muted') + '">' + summary + '</span></div>' +
+      detailLine +
       '<div class="modalRow">' +
       '<button class="primary" data-pwr="' + side + ':1"' + (!d ? ' disabled' : '') + '>上使能</button>' +
-      '<button class="danger" data-pwr="' + side + ':0"' + (!d ? ' disabled' : '') + '>下使能（注意承托）</button>' +
-      '<button class="line" data-zero="' + side + '"' + (!d ? ' disabled' : '') + '>单臂回零</button>' +
+      '<button class="line" data-rst="' + side + '"' + (!d ? ' disabled' : '') + '>状态复位</button>' +
+      '<button class="danger" data-pwr="' + side + ':0"' + (!d ? ' disabled' : '') + '>下使能</button>' +
+      '<button class="line" data-zero="' + side + '"' + (!d ? ' disabled' : '') + '>回零</button>' +
       '</div></div>';
   }).join('');
+  const noteHtml = note ? '<p class="' + (isErr ? 'bad' : 'muted') + '" style="margin:8px 0 4px">' + safe(note) + '</p>' : '';
   showModal('电源 / 使能与高危操作',
-    '<p class="muted">高危操作已与主遥控盘隔离。真机下使能前请确保机械臂已做好机械承托。</p>' + blocks);
+    '<p class="muted">若处于待机/急停无法上使能，可先点「状态复位」再点「上使能」。真机下使能前请确保有机械承托。</p>' + noteHtml + blocks);
   $$('[data-pwr]').forEach(b => b.onclick = async () => {
     const [side, en] = b.dataset.pwr.split(':');
     const enable = en === '1';
     if (!enable && state.live && !b.dataset.confirmed) {
       b.dataset.confirmed = '1';
-      b.textContent = '再次点击确认下使能';
+      b.textContent = '确认下使能';
       return;
     }
-    await request({ kind: 'power', side, enable });
-    openPowerModal();
+    const r = await request({ kind: 'power', side, enable });
+    openPowerModal(r.error || r.message || '', !!r.error);
+  });
+  $$('[data-rst]').forEach(b => b.onclick = async () => {
+    const r = await request({ kind: 'reset', side: b.dataset.rst });
+    openPowerModal(r.error || r.message || '', !!r.error);
   });
   $$('[data-zero]').forEach(b => b.onclick = async () => {
     const side = b.dataset.zero;
     if (state.live && !b.dataset.confirmed) {
       b.dataset.confirmed = '1';
-      b.textContent = '再次点击确认回零';
+      b.textContent = '确认回零';
       return;
     }
     await request({ kind: 'command', side, line: 'nero_ctrl_go_zero.py --arm ' + side + ' --percent ' + state.speed, direct: true });

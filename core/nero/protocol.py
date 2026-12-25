@@ -36,6 +36,7 @@ SIDE_POSES = {"park": PARK_DEG, "ready": READY_DEG}
 MAX_TRAVEL_DEG = 180.0
 
 # NERO CAN IDs
+ID_MOTION_CTRL = 0x150
 ID_MODE = 0x151
 IDS_JOINT_CMD = (0x155, 0x156, 0x157, 0x170)
 ID_ENABLE = 0x471
@@ -86,6 +87,17 @@ def encode_enable(enable: bool, joint_index: int = 8) -> list[tuple[int, bytes]]
     # On NERO, joint_index=8 targets all 7 arm joints; flag 2=enable, 1=disable.
     flag = 2 if enable else 1
     return [(ID_ENABLE, bytes((joint_index, flag, 0, 0, 0, 0, 0, 0)))]
+
+
+def encode_reset() -> list[tuple[int, bytes]]:
+    """Send 0x150 motion-controller recovery / reset frame."""
+    return [(ID_MOTION_CTRL, bytes((2, 0, 0, 0, 0, 0, 0, 0)))]
+
+
+def encode_can_ctrl(speed_percent: int, *, can_push: int = 1) -> list[tuple[int, bytes]]:
+    """Switch arm controller into CAN control mode (matches pyAgxArm v112+ enable)."""
+    spd = validate_speed(speed_percent)
+    return [(ID_MODE, bytes((1, 1, spd, 0, 0, 0, 1 if can_push else 0, 0)))]
 
 
 def encode_mode(speed_percent: int, move_mode: int = 1) -> list[tuple[int, bytes]]:
@@ -265,6 +277,7 @@ class ArmState:
                 "driver_temp": list(self.driver_temp_c),
                 "motor_temp": list(self.motor_temp_c),
                 "status_hex": status.hex(),
+                "ctrl_mode": status[0],
                 "state_code": status[1],
                 "state": STATE[status[1]] if status[1] < len(STATE) else f"状态 0x{status[1]:02X}",
                 "detail": status_words(status),
