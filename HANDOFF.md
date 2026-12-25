@@ -17,7 +17,7 @@
 python -m pip install -r requirements.txt -r tools/requirements-build.txt
 python tools/build_mac.py
 python tools/build_sdk.py
-python tools/check_wheel.py dist/nero_control-2.0.1-py3-none-any.whl
+python tools/check_wheel.py dist/nero_control-2.0.2-py3-none-any.whl
 dist/NERO\ Control.app/Contents/MacOS/NERO\ Control --check-package
 dist/NERO\ Control.app/Contents/MacOS/NERO\ Control --ui-test /tmp/nero-ui.png
 ```

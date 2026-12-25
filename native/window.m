@@ -111,6 +111,11 @@
     fflush(stdout);
 }
 
+- (void)windowDidResignKey:(NSNotification *)notification {
+    (void)notification;
+    [self.web evaluateJavaScript:@"window.cancelNeroPress?.()" completionHandler:nil];
+}
+
 - (BOOL)applicationShouldTerminateAfterLastWindowClosed:(NSApplication *)sender {
     (void)sender;
     return YES;

@@ -2,7 +2,7 @@
 set -eu
 cd -- "${0:A:h}"
 # A fresh checkout can start the bundled App without Python or developer tools.
-version=2.0.1
+version=2.0.2
 archive="$PWD/macOS/NERO-Control-$version-macOS-arm64.zip"
 app="$PWD/macOS/$version/NERO Control.app"
 if [[ ! -x .venv/bin/python && -f "$archive" ]]; then

@@ -46,6 +46,7 @@ AXIS_NAMES = ("X", "Y", "Z")
 RPY_NAMES = ("Roll", "Pitch", "Yaw")
 # Left/right mirror signs for J1..J7 (based on NERO dual-arm symmetry)
 MIRROR_JOINT_SIGNS = (-1, 1, -1, 1, -1, 1, 1)
+JOG_FEEDBACK_MS = 500
 
 PRESETS_PATH = (USER_DIR if (INSTALLED or getattr(sys, "frozen", False)) else ROOT / "config") / "presets.json"
 BUILTIN_PRESETS = {
@@ -122,6 +123,9 @@ def _live_card(arm: NeroArm) -> dict | None:
         "state": snap["state"],
         "detail": snap["detail"],
         "feedback_warning": snap["feedback_warning"],
+        "gripper": snap["gripper"],
+        "gripper_stale": snap["gripper_age_ms"] is None or snap["gripper_age_ms"] > JOG_FEEDBACK_MS,
+        "joints_stale": snap["joint_age_ms"] is None or snap["joint_age_ms"] > JOG_FEEDBACK_MS,
         "singular": snap["singular"],
         "rank": snap["rank"],
         "pose": body_readout(arm.side, snap),
@@ -203,7 +207,8 @@ class Console:
         self.view = "iso"
         self.mount_corrected = False
         self.sim = {s: _sim_card(s, list(EXAMPLE[s])) for s in SIDES}
-        self._sim_grippers = {s: "开度 36 mm" for s in SIDES}
+        self._sim_grippers = {s: dict(mode="width", value=0.036, force=0.0, enabled=True) for s in SIDES}
+        self._last_hold = None
         self._live_arms: dict[str, NeroArm] = {}
         self.pending = None
         self._undo_stack: list[dict[str, list[float]]] = []
@@ -212,7 +217,7 @@ class Console:
     @property
     def arms(self) -> dict[str, dict]:
         if not self.live:
-            return self.sim
+            return {s: dict(row, gripper=self._sim_grippers[s].copy()) for s, row in self.sim.items()}
         out: dict[str, dict] = {}
         for side in SIDES:
             arm = self._live_arms.get(side)
@@ -236,6 +241,8 @@ class Console:
         wanted = [target] if target in SIDES else list(SIDES)
         arms = self.arms
         active = [s for s in wanted if s in arms]
+        if len(active) != len(wanted) and len(wanted) == 2:
+            raise ValueError("双臂联动需要左右臂均已连接并收到反馈")
         if not active:
             label = SIDE[target] if target in SIDES else "机械臂"
             raise ValueError(f"请先连接{label}")
@@ -328,17 +335,40 @@ class Console:
             if arm is None or not arm.connected:
                 raise ValueError(f"{SIDE[side]}未连接")
             return gripper_command(arm, ns)
+        grip = self._sim_grippers[side]
         if ns.operation == "disable":
-            self._sim_grippers[side] = "已失能"
+            grip["enabled"] = False
         elif ns.operation != "read":
             if ns.width_mm is not None:
-                encode_gripper("width", ns.width_mm / 1000, ns.force_n)
-                value = f"开度 {ns.width_mm:g} mm"
+                mode, value = "width", ns.width_mm / 1000
             else:
-                encode_gripper("angle", ns.angle_deg, ns.force_n)
-                value = f"角度 {ns.angle_deg:g}°"
-            self._sim_grippers[side] = f"{value} · 目标夹持力 {ns.force_n:g} N"
-        return f"离线演练 · {SIDE[side]}夹爪 {self._sim_grippers[side]}"
+                mode, value = "angle", ns.angle_deg
+            encode_gripper(mode, value, ns.force_n)
+            grip.update(mode=mode, value=value, force=ns.force_n, enabled=True)
+        value = f"开度 {grip['value'] * 1000:g} mm" if grip["mode"] == "width" else f"角度 {grip['value']:g}°"
+        detail = f"目标夹持力 {grip['force']:g} N" if grip["enabled"] else "已失能"
+        return f"离线演练 · {SIDE[side]}夹爪 {value} · {detail}"
+
+    def _jog_gripper(self, req: dict) -> dict:
+        """One finite increment from the selected jaw's feedback, never a velocity latch."""
+        side = req.get("side")
+        if side not in SIDES or req.get("sign") not in (-1, 1):
+            raise ValueError("夹爪侧别或方向无效")
+        row = self.arms.get(side)
+        if not row or not row.get("gripper") or row.get("gripper_stale"):
+            raise ValueError(f"{SIDE[side]}夹爪缺少最新开度反馈，已停止点动")
+        grip = row["gripper"]
+        if grip["mode"] != "width" or grip.get("fault_bits"):
+            raise ValueError(f"{SIDE[side]}夹爪需要正常的宽度模式反馈才能点动")
+        width = round(grip["value"] * 1000, 3)
+        if not 0 <= width <= 70:
+            raise ValueError("夹爪开度反馈超出 0–70 mm，已停止点动")
+        goal = max(0, min(70, width + req["sign"]))
+        if goal == width:
+            return {"message": f"{SIDE[side]}夹爪已到 {goal:g} mm", "endHold": True}
+        ns = parse_cli("gripper", ["--arm", side, "--width-mm", str(goal),
+                                   "--force-n", str(float(req.get("force_n", 1)))])
+        return {"message": self._gripper(side, ns), "endHold": goal in (0, 70)}
 
     def _set_power(self, side: str, enable: bool) -> str:
         if side not in SIDES:
@@ -360,6 +390,11 @@ class Console:
 
     def handle(self, req: dict) -> dict:
         kind = req.get("kind")
+        if kind != "nudge_joint":
+            self._last_hold = None
+        if kind == "nudge_gripper":
+            self.pending = None
+            return self._jog_gripper(req)
         if kind == "execute":
             msg = self.execute()
             return {"message": msg, "undoCount": len(self._undo_stack)}
@@ -375,7 +410,7 @@ class Console:
                 "version": __version__,
                 "updated": __updated__,
                 "undoCount": len(self._undo_stack),
-                "message": "遥控器就绪 · 离线演练模式（点击方向键或按 WASD/QE 即可操作）",
+                "message": "离线演练 · 长按关节或夹爪 ± 连续微调",
             }
 
         if kind == "mode":
@@ -417,10 +452,12 @@ class Console:
             sides = self._active_sides(target)
             arms = self.arms
             goals: dict[str, list[float]] = {}
+            # Reflect the other arm relative to the panel that initiated this jog.
+            mirror_side = "left" if req.get("source") == "right" else "right"
             for s in sides:
                 pose = arms[s]["pose"]
                 goal = jog_target(s, from_mm_deg(pose[:3], pose[3:]), axis, sign * step,
-                                  angular=angular, mirror=target == "mirror")
+                                  angular=angular, mirror=target == "mirror", mirror_side=mirror_side)
                 goals[s] = solve_ik(arms[s]["q"], goal)
             self._apply_joint_goals(goals, speed)
             return {
@@ -439,12 +476,19 @@ class Console:
             sides = self._active_sides(target)
             arms = self.arms
             goals = {}
+            hold = (req["hold"], target, joint, sign) if req.get("hold") else None
             for s in sides:
+                if hold and self.live:
+                    row = arms[s]
+                    if row["joints_stale"] or not all(row["bits"]) or row["code"][2:4] not in ("00", "03"):
+                        raise ValueError(f"{SIDE[s]}关节反馈过期、未使能或状态异常，已停止长按")
                 q = list(arms[s]["q"])
-                delta_sign = (sign * MIRROR_JOINT_SIGNS[joint - 1]) if (target == "mirror" and s == "right") else sign
+                reflected = target == "mirror" and s != req.get("source", "left")
+                delta_sign = sign * MIRROR_JOINT_SIGNS[joint - 1] if reflected else sign
                 q[joint - 1] += delta_sign * step_deg
                 goals[s] = q
-            self._apply_joint_goals(goals, speed)
+            self._apply_joint_goals(goals, speed, record_undo=not hold or hold != self._last_hold)
+            self._last_hold = hold
             arrow = "+" if sign > 0 else "−"
             return {
                 "undoCount": len(self._undo_stack),

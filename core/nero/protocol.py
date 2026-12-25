@@ -165,6 +165,8 @@ class ArmState:
         self.firmware_raw: bytes | None = None
         self.gripper: dict | None = None
         self.gripper_seq = 0
+        self.last_gripper_mono = 0.0
+        self._joint_rx = dict.fromkeys(IDS_JOINTS, 0.0)
         self.last_rx_mono: float = 0.0
         self.last_joint_mono: float = 0.0
         self.rx_frames: int = 0
@@ -182,6 +184,7 @@ class ArmState:
 
             elif can_id in IDS_JOINTS and len(data) == 8:
                 self._joint_parts[can_id] = bytes(data)
+                self._joint_rx[can_id] = now
                 if len(self._joint_parts) == 4:
                     raw = b"".join(self._joint_parts[k] for k in IDS_JOINTS)
                     vals = struct.unpack(">7i", raw[:28])
@@ -189,6 +192,8 @@ class ArmState:
                         self.q_deg = [v / 1000.0 for v in vals]
                         self.last_joint_mono = now
                         self._joint_times = (self._joint_times[-29:] + [now])
+                    else:
+                        self._joint_rx[can_id] = 0.0
 
             elif can_id in IDS_POSE and len(data) == 8:
                 self._pose_parts[can_id] = bytes(data)
@@ -221,6 +226,7 @@ class ArmState:
             elif can_id == ID_GRIPPER and len(data) == 8:
                 self.gripper = decode_gripper(data)
                 self.gripper_seq += 1
+                self.last_gripper_mono = now
 
             elif can_id == ID_FIRMWARE and len(data) == 8:
                 self.firmware_raw = bytes(data)
@@ -266,6 +272,7 @@ class ArmState:
                     hz = round((len(self._joint_times) - 1) / span, 1)
             status = self.status_bytes or bytes(8)
             bits = [0 if b is None else b for b in self.enable_bits]
+            now = time.monotonic()
             return {
                 "ready": self.q_deg is not None and self.status_bytes is not None,
                 "q_deg": list(self.q_deg) if self.q_deg is not None else None,
@@ -287,6 +294,8 @@ class ArmState:
                 "error_code": int.from_bytes(status[6:8], "big"),
                 "firmware": self.firmware,
                 "gripper": self.gripper.copy() if self.gripper is not None else None,
+                "gripper_age_ms": (now - self.last_gripper_mono) * 1000 if self.gripper else None,
+                "joint_age_ms": (now - min(self._joint_rx.values())) * 1000 if self.q_deg else None,
                 "rx_frames": self.rx_frames,
                 "rx_hz": hz,
                 "age_ms": round((time.monotonic() - self.last_rx_mono) * 1000.0, 1) if self.last_rx_mono else None,

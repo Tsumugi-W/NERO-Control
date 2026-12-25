@@ -40,23 +40,23 @@ def load(mount_corrected=False):
     return m
 
 
-def pose_data(left, right, mount_corrected=False):
+def pose_data(left, right, mount_corrected=False, widths_mm=(36, 36)):
     """Evaluate all 14 unmodified angles in the selected preview frame."""
     import mujoco as mj
     m = load(mount_corrected)
     d = mj.MjData(m)
-    for side, q in (("left", left), ("right", right)):
+    for side, q, width in (("left", left, widths_mm[0]), ("right", right, widths_mm[1])):
         for j, angle in enumerate(q, 1):
             d.joint(f"{side}_joint{j}").qpos[0] = radians(angle)
         for jaw in ("positive", "negative"):
-            d.joint(f"{side}_{jaw}_slide").qpos[0] = 0.018
+            d.joint(f"{side}_{jaw}_slide").qpos[0] = width / 2000.0
     mj.mj_forward(m, d)
     return m, d
 
 
 @lru_cache(maxsize=24, typed=True)
-def picture(left, right, view="iso", mount_corrected=False, width=1020, height=560):
-    m, d = pose_data(left, right, mount_corrected)
+def picture(left, right, view="iso", mount_corrected=False, width=1020, height=560, widths_mm=(36, 36)):
+    m, d = pose_data(left, right, mount_corrected, widths_mm)
     cam = m.camera("overview").id
     eye = np.array({"iso": [-1.23, 3.7, 1.91], "front": [0.0, 4.0, 1.39], "top": [0.0, 0.29, 4.6]}[view])
     center = np.array([0.0, 0.18, 1.0])

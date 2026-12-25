@@ -18,23 +18,23 @@
   </nav>
   <div class="toolbar">
     <button id="usb" class="line" hidden title="扫描并绑定 gs_usb 适配器"><i data-ico="chip"></i>连接设备</button>
-    <button id="gripperBtn" class="line" title="左右 AGX 夹爪独立控制"><i data-ico="gripper"></i>夹爪</button>
     <button id="powerBtn" class="line" title="电源使能、失能与回零（已与点动区隔离）"><i data-ico="power"></i>电源/使能</button>
     <button id="settingsBtn" class="line" title="左肩预览修正、命令行与日志"><i data-ico="sliders"></i>设置</button>
     <button id="helpBtn" class="flat" title="按键与操作说明"><i data-ico="help"></i>说明</button>
     <div id="buildMeta" class="buildMeta" title="版本号与代码更新时间">
-      <b id="buildVer">v2.0.1</b>
-      <small id="buildTime">2026-12-25 11:51</small>
+      <b id="buildVer">v2.0.2</b>
+      <small id="buildTime">—</small>
     </div>
   </div>
 </header>
 
 <main>
-  <section class="visuals">
+  <section class="panel arm left" data-side="left" aria-label="左臂控制"></section>
+  <section class="visuals" aria-label="整机和公共控制">
     <div class="stage mainView">
       <img id="model" alt="双臂主视角预览" hidden>
       <div id="empty">等待机械臂数据</div>
-      <div class="hud"><b><i data-ico="cube"></i>主视角</b><span id="source">离线模型</span></div>
+      <div class="hud"><b><i data-ico="cube"></i>整机</b><span id="source">离线模型</span></div>
       <div class="views" role="group" aria-label="主视角切换">
         <button data-view="iso" aria-pressed="true">斜视</button>
         <button data-view="front" aria-pressed="false">正视</button>
@@ -74,81 +74,85 @@
       </div>
     </div>
 
-    <section class="panel readout">
-      <table aria-label="机身坐标系法兰与状态读数" title="机身坐标系，原点为模型底盘原点。+X 向右，+Y 向前，+Z 向上">
-        <thead>
-          <tr><th>机械臂</th><th>X (mm)</th><th>Y (mm)</th><th>Z (mm)</th><th>秩</th><th>使能</th><th>状态</th><th></th></tr>
-        </thead>
-        <tbody id="readoutBody"></tbody>
-      </table>
+    <section class="panel shared">
+      <div id="targets" class="switch" role="group" aria-label="联动模式">
+        <button data-target="single" aria-pressed="true">独立控制</button>
+        <button data-target="both" aria-pressed="false">双臂同向</button>
+        <button data-target="mirror" aria-pressed="false">左右镜像</button>
+      </div>
+      <div id="scope">左右面板各自控制本臂</div>
+      <div class="barRow">
+        <h3>平移步长</h3>
+        <div class="choices" id="distSteps" role="group" aria-label="平移步长">
+          <button data-dist="2">2 mm</button><button data-dist="10">10 mm</button>
+          <button data-dist="30">30 mm</button><button data-dist="50">50 mm</button>
+        </div>
+      </div>
+      <div class="barRow">
+        <h3>单击角度</h3>
+        <div class="choices" id="degSteps" role="group" aria-label="单击角度">
+          <button data-deg="1">1°</button><button data-deg="5">5°</button><button data-deg="15">15°</button>
+        </div>
+      </div>
+      <div class="barRow">
+        <h3>运动速度</h3>
+        <div class="choices" id="speedBtns" role="group" aria-label="速度档位">
+          <button data-speed="1">1%</button><button data-speed="5">5%</button>
+          <button data-speed="15">15%</button><button data-speed="30">30%</button>
+        </div>
+      </div>
     </section>
-  </section>
-
-  <aside class="panel remote" aria-label="双臂遥控器">
     <div id="receipt" class="receipt ok" role="status">
-      <b id="receiptBadge">就绪</b>
-      <span id="receiptText">正在载入模型…</span>
+      <b id="receiptBadge">就绪</b><span id="receiptText">正在载入模型…</span>
     </div>
-
-    <div class="switch targets" id="targets" role="group" aria-label="控制对象">
-      <button data-target="left" aria-pressed="true"><span class="dot left"></span>左臂</button>
-      <button data-target="right" aria-pressed="false"><span class="dot right"></span>右臂</button>
-      <button data-target="both" aria-pressed="false">双臂同向</button>
-      <button data-target="mirror" aria-pressed="false">左右镜像</button>
-    </div>
-
-    <div class="barRow">
-      <h3>机身系平移</h3>
-      <div class="choices" id="distSteps" role="group" aria-label="平移步长">
-        <button data-dist="2" aria-pressed="false">2 mm</button>
-        <button data-dist="10" aria-pressed="true">10 mm</button>
-        <button data-dist="30" aria-pressed="false">30 mm</button>
-        <button data-dist="50" aria-pressed="false">50 mm</button>
-      </div>
-    </div>
-
-    <div class="dpad" role="group" aria-label="笛卡尔平移方向盘">
-      <button class="padBtn" data-act="xyz 1 1" aria-label="前移 +Y"><b>↑ 前移</b><small>+Y · W</small></button>
-      <button class="padBtn zBtn" data-act="xyz 2 1" aria-label="抬高 +Z"><b>⬆ 抬高</b><small>+Z · E</small></button>
-      <button class="padBtn" data-act="xyz 0 -1" aria-label="左移 -X"><b>← 左移</b><small>−X · A</small></button>
-      <button class="padBtn centerBtn" data-act="preset 初始位" aria-label="回初始位"><b>⌖ 初始位</b><small>安全姿态</small></button>
-      <button class="padBtn" data-act="xyz 0 1" aria-label="右移 +X"><b>右移 →</b><small>+X · D</small></button>
-      <button class="padBtn utilBtn" data-act="preset 准备位" aria-label="回准备位"><b>↺ 准备位</b><small>工作姿态</small></button>
-      <button class="padBtn" data-act="xyz 1 -1" aria-label="后移 -Y"><b>↓ 后移</b><small>−Y · S</small></button>
-      <button class="padBtn zBtn" data-act="xyz 2 -1" aria-label="降低 -Z"><b>⬇ 降低</b><small>−Z · Q</small></button>
-    </div>
-
-    <div class="barRow subHeader">
-      <div class="switch subTabs" id="subTabs" role="group" aria-label="辅助控制模式">
-        <button data-sub="rpy" aria-pressed="true">姿态旋转</button>
-        <button data-sub="joint" aria-pressed="false">单轴关节</button>
-        <button data-sub="preset" aria-pressed="false">预设位姿</button>
-      </div>
-      <div class="choices" id="degSteps" role="group" aria-label="角度步长">
-        <button data-deg="1" aria-pressed="false">1°</button>
-        <button data-deg="5" aria-pressed="true">5°</button>
-        <button data-deg="15" aria-pressed="false">15°</button>
-      </div>
-    </div>
-
-    <div id="subDeck" class="subDeck"></div>
-
-    <div class="barRow speedRow">
-      <h3>速度</h3>
-      <div class="choices" id="speedBtns" role="group" aria-label="速度档位">
-        <button data-speed="1" aria-pressed="false">1%</button>
-        <button data-speed="5" aria-pressed="true">5%</button>
-        <button data-speed="15" aria-pressed="false">15%</button>
-        <button data-speed="30" aria-pressed="false">30%</button>
-      </div>
-    </div>
-
     <div class="bottomStop">
-      <button id="stopBtn" class="stopBtn" data-act="stop" aria-label="停止运动">⏹ 停止运动 <small>Space</small></button>
-      <button id="undoBtn" class="line undoBtn" data-act="undo" aria-label="撤销上一步" disabled>↩ 撤销上一步</button>
+      <button id="stopBtn" class="stopBtn" data-act="stop"><span aria-hidden="true">■</span> 停止运动 <small>Space</small></button>
+      <button id="undoBtn" class="line undoBtn" data-act="undo" disabled>↶ 撤销运动</button>
     </div>
-  </aside>
+  </section>
+  <section class="panel arm right" data-side="right" aria-label="右臂控制"></section>
 </main>
+
+<template id="armTemplate">
+  <div class="armHead">
+    <h2><span class="dot"></span><span data-name></span></h2>
+    <button class="keyboard" data-pick title="选择键盘控制的手臂">键盘</button>
+    <span class="health"></span>
+    <button class="flat detail" data-detail>详情 ↗</button>
+  </div>
+  <section class="poseBlock">
+    <div class="poseHead"><h3>位置 <small>mm</small></h3><h3>姿态 <small>°</small></h3></div>
+    <div class="poseRows"></div>
+  </section>
+  <section class="jointBlock">
+    <div class="blockTitle"><h3>关节控制</h3><span>短按单步 · 长按连续调节</span></div>
+    <div class="jointRows"></div>
+  </section>
+  <section class="gripBlock">
+    <div class="blockTitle">
+      <h3>夹爪 <small>长按微调</small></h3><span data-grip-readout>—</span><button class="flat" data-grip="read">读取</button>
+    </div>
+    <div class="gripButtons">
+      <button data-grip="close">全闭合</button>
+      <button data-grip-jog="-1">− 收拢</button>
+      <button data-grip-jog="1">＋ 张开</button>
+      <button data-grip="open">全张开</button>
+    </div>
+    <div class="gripInputs">
+      <label title="目标开度，毫米"><input data-width type="number" min="0" max="70" step="any" value="36" required aria-label="目标开度">mm</label>
+      <label title="夹持力，牛顿"><input data-force type="number" min="0" step="any" value="1" required aria-label="目标夹持力">N</label>
+      <button data-grip="width">设开度</button>
+      <button data-grip="disable" title="只失能本侧夹爪">夹爪失能</button>
+    </div>
+  </section>
+  <section class="presetBlock">
+    <div class="blockTitle"><h3 data-scope>预设位</h3>
+      <button class="flat" data-custom>自定义</button>
+    </div>
+    <div class="presetButtons"><button data-preset="初始位">初始位</button>
+      <button data-preset="准备位">准备位</button><button data-preset="下使能位" title="仅回位，不自动失能">下使能位</button></div>
+  </section>
+</template>
 
 <dialog id="modal">
   <div class="bar"><h2 id="modalTitle"></h2><button class="flat" id="closeModal" aria-label="关闭"><i data-ico="close"></i></button></div>

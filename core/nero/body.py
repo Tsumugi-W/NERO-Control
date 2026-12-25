@@ -53,10 +53,10 @@ def from_mm_deg(xyz_mm: Sequence[float], rpy_deg: Sequence[float]) -> list[float
 
 
 def jog_target(side: str, pose: Sequence[float], axis: int, step: float, *,
-               angular: bool, mirror: bool) -> list[float]:
+               angular: bool, mirror: bool, mirror_side: str = "right") -> list[float]:
     """Apply a body-axis increment at the flange, then return a base-frame IK target."""
     target = pose_to_matrix(pose)
-    reflect = mirror and side == "right"
+    reflect = mirror and side == mirror_side
     if angular:
         rpy = [0.0] * 3
         rpy[axis] = step

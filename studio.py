@@ -37,6 +37,15 @@ def build_panel(folder: str | Path) -> Path:
     return path
 
 
+def _widths_mm(arms: dict):
+    def width(row):
+        g = row.get("gripper")
+        if g and g["mode"] == "width" and not row.get("gripper_stale"):
+            return round(max(0, min(70, g["value"] * 1000)), 1)
+        return 36.0  # nominal preview only, never used for commands
+    return tuple(width(arms.get(side, {})) for side in SIDES)
+
+
 def _pose_key(arms: dict, mount_corrected: bool):
     qs = []
     for s in SIDES:
@@ -64,7 +73,8 @@ def run(capture: str | None = None) -> int:
             response["push"] = True
 
         raw_qs = tuple(tuple(arms[s]["q"]) if s in arms else None for s in SIDES)
-        pose_k = _pose_key(arms, controller.mount_corrected)
+        widths = _widths_mm(arms)
+        pose_k = (_pose_key(arms, controller.mount_corrected), widths)
         main_k = (pose_k, controller.view)
 
         if not any(q is not None for q in raw_qs):
@@ -77,7 +87,7 @@ def run(capture: str | None = None) -> int:
             filled = tuple(q if q is not None else tuple(EXAMPLE[s]) for s, q in zip(SIDES, raw_qs))
             if cache["main_key"] != main_k:
                 try:
-                    raw = picture(*filled, controller.view, controller.mount_corrected, 1000, 560)
+                    raw = picture(*filled, controller.view, controller.mount_corrected, 1000, 560, widths)
                     response["image"] = base64.b64encode(raw).decode("ascii")
                     cache["main_key"] = main_k
                 except Exception as exc:
@@ -87,8 +97,8 @@ def run(capture: str | None = None) -> int:
                     cache["main_key"] = None
             if cache["pose_key"] != pose_k:
                 try:
-                    top_raw = picture(*filled, "top", controller.mount_corrected, 500, 280)
-                    front_raw = picture(*filled, "front", controller.mount_corrected, 500, 280)
+                    top_raw = picture(*filled, "top", controller.mount_corrected, 500, 280, widths)
+                    front_raw = picture(*filled, "front", controller.mount_corrected, 500, 280, widths)
                     response["imageTop"] = base64.b64encode(top_raw).decode("ascii")
                     response["imageFront"] = base64.b64encode(front_raw).decode("ascii")
                     cache["pose_key"] = pose_k
