@@ -2,6 +2,8 @@
 
 **松灵 NERO 双臂上位机与 Python SDK** · Apple 芯片 Mac（团队使用 M5） · 2026-12-25 13:32
 
+[另一台 Mac 接入 Orin](#orin) · [机器人接线、相机选型与待办](docs/orin-usb.md) · [SDK 与源码开发](#sdk-与源码开发)
+
 ## 在另一台 Mac 上打开 App
 
 **[下载 NERO Control 2.0.2 · Mac App（约 20 MB）](macOS/NERO-Control-2.0.2-macOS-arm64.zip?raw=true)**
@@ -40,6 +42,65 @@ App 不携带开发电脑的设备序列号。由现场操作员在「真机操�
 > - **新增版本与更新时间标识**：UI 顶栏右上角常驻显示当前版本号和更新时间（统一读取自 `core/nero/version.py`）。
 
 > **安全提示**　下使能位（Park）仅执行运动到位，不会自动失能；现场首次调用下使能位、准备位或点到点路径时请先用 `1%` 低速验证净空，失能前做好机械承托。
+
+<a id="orin"></a>
+
+## 从另一台 Mac 通过 SSH 接入 Orin
+
+团队的 Jetson AGX Orin 运行 Ubuntu 20.04 ARM64，项目在 `/home/j/NERO-Control`，使用项目内的 `.venv`。另一台 Mac 或其 AI Agent 可以通过 SSH 开发、看日志和离线测试。**2.0.2 的 Mac App 仍用本机 USB-CAN，尚未接入 Orin 远程控制服务。** 只使用 Mac App 可以跳过本节。
+
+### 新 Mac 首次接入
+
+1. 两机接入同一可互访的局域网。先请现场人员在 Orin 本机或已信任的 ToDesk 桌面运行 `ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub`，取得主机指纹。
+2. 在 Mac 终端执行下方命令。首次连接时对照 **ED25519 的 SHA256 指纹**，一致再接受，由账号持有人在终端完成登录。指纹变化时先核实主机身份。命令在 Orin 上检查仓库和版本后自动返回 Mac。
+
+```sh
+ssh -o HostKeyAlgorithms=ssh-ed25519 -o ForwardAgent=no j@j-agx.local 'cd /home/j/NERO-Control && git --no-optional-locks status -sb && .venv/bin/python -B -c "import nero_control as n; print(n.__version__)"'
+```
+
+以后手动登录用 `ssh j@j-agx.local`。登录后执行 `cd /home/j/NERO-Control && source .venv/bin/activate`，工作结束用 `exit` 返回 Mac。
+
+若出现 `Could not resolve hostname`，先核实 Orin 开机、Wi-Fi 客户端间可互访，且网络允许解析 `.local`。也可由现场人员在 Orin 用 `hostname -I` 核对当前局域网地址，将下文的 `j-agx.local` 换成该地址，先重新核对指纹。不要将临时 IP 写进仓库。
+
+### 让这台 Mac 的 AI Agent 复用授权
+
+每台 Mac 单独生成一把有口令的密钥，只把公钥登记到 Orin 的 `j` 账号。由账号持有人在 **Mac** 执行一次。若目标文件已存在，先确认归属，勿覆盖。已有该专用密钥可跳过第一行。
+
+```sh
+ssh-keygen -t ed25519 -f ~/.ssh/nero_orin_ed25519 -C "nero-orin-$(hostname -s)"
+ssh-add --apple-use-keychain ~/.ssh/nero_orin_ed25519
+ssh-copy-id -i ~/.ssh/nero_orin_ed25519.pub -o StrictHostKeyChecking=yes -o ForwardAgent=no j@j-agx.local
+```
+
+如没有 `ssh-copy-id`，可让管理员把该 `.pub` 文件的完整一行追加到 Orin 上 `j` 用户的 `~/.ssh/authorized_keys`。私钥只留在本机，密码、密钥口令和远程桌面凭据均不交给 Agent 或提交到 Git。撤销某台 Mac 的权限时只删除它对应的公钥行。
+
+在 Mac 的 `~/.ssh/config` 中将下段放在通配的 `Host *` 前。已有同名条目时合并。该别名只用于此工控机。
+
+```sshconfig
+Host nero-orin
+    HostName j-agx.local
+    User j
+    IdentityFile ~/.ssh/nero_orin_ed25519
+    IdentitiesOnly yes
+    UseKeychain yes
+    AddKeysToAgent yes
+    ForwardAgent no
+    StrictHostKeyChecking yes
+```
+
+**在 Mac 上验收非交互登录**。下方命令只查看主机、仓库和 SDK 版本。部署基线为 `j-agx` 和 `2.0.2`，分支及改动以实际输出为准。
+
+```sh
+ssh -o BatchMode=yes nero-orin 'cd /home/j/NERO-Control && hostname && git --no-optional-locks status -sb && .venv/bin/python -B -c "import nero_control as n; print(n.__version__)"'
+```
+
+如出现 `Permission denied (publickey)`，先在这台 Mac 上核对公钥已登记、密钥已解锁、Agent 可使用当前用户的 SSH 环境。可用 `ssh-add -l` 核对已加载的指纹。仅下载本仓库不会授予工控机账号权限。
+
+**可复制给另一台 Mac 的 Agent**
+
+> 使用本机 SSH 别名 `nero-orin` 和 `BatchMode=yes`，先执行 README 的非交互登录检查并报告主机名、分支、未提交改动与 SDK 版本。后续在 Orin 的 `/home/j/NERO-Control` 内用 `.venv/bin/python` 执行我指定的开发任务。保留已有工作，避免两台 Mac 同时修改同一工作树。不要改权限、使用 sudo、启动厂家容器或设备节点。真机连接、采集、CAN 收发、使能和运动只由现场操作员执行。
+
+需要回归时可从 Mac 执行 `ssh -o BatchMode=yes nero-orin '~/.local/share/nero-control/check-offline'`。这是该 Orin 已安装的离线脚本，会构建预览缓存。2026-12-25 已通过 38 项 Linux 离线测试和双臂 Ready 预览，另有 1 项 macOS 驱动测试未在 Linux 上运行。设备接入进度见[接线与待办](docs/orin-usb.md)。
 
 ## SDK 与源码开发
 
