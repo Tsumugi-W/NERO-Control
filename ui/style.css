@@ -179,6 +179,48 @@ main {
   min-height:0; overflow:hidden;
 }
 .arm.right { --accent: #078577; --ink: #086b60; --wash: #e5f7f3; --tint: #b9e7de; }
+.arm.withWrist {
+  --rowGap:clamp(3px,.48vh,6px);
+  grid-template-rows:clamp(36px,5.1vh,52px) clamp(100px,calc(42vh - 173px),294px)
+    minmax(0,3.5fr) minmax(0,7fr) minmax(0,2.65fr) minmax(0,1.75fr);
+}
+.arm.withWrist > section { padding:clamp(4px,.68vh,9px) 0; }
+.arm.withWrist .poseHead, .arm.withWrist .blockTitle { min-height:19px; }
+.arm.withWrist .blockTitle button { min-height:20px; }
+.wrist {
+  display:grid; grid-template-columns:minmax(0,1fr) clamp(108px,8.6vw,138px);
+  background:#132035; padding:0; min-height:0; overflow:hidden;
+}
+.wristImage, .wristImage:hover:enabled {
+  position:relative; height:100%; min-height:0; overflow:hidden; min-width:0;
+  padding:0; border:none; border-radius:0; cursor:zoom-in; background:#091220;
+}
+.wristImage:disabled { opacity:1; cursor:default; }
+.wristImage img { position:absolute; inset:0; width:100%; height:100%; object-fit:contain; }
+.wristImage i { position:absolute; right:6px; bottom:6px; font:17px/22px sans-serif;
+  width:22px; border-radius:6px; color:#fff; background:#08102199; }
+.wristImage:disabled i { display:none; }
+.wristImage span { color:#c1cfe3; font-size:12px; padding:0 10px; white-space:normal; }
+.wristControls { display:flex; flex-direction:column; align-items:center; gap:6px;
+  justify-content:center; color:#eaf0ff; padding:6px 8px; }
+.wristControls b { display:flex; gap:6px; align-items:center; font-size:13px; }
+.wristControls b::before { content:""; width:7px; height:7px; border-radius:50%; background:#98a5b7; }
+.wristControls b.online::before { background:#43d9a1; }
+.wristControls small { font:11px var(--mono); color:#b3c3dc; }
+.wristModes { display:flex; padding:3px; gap:2px; border-radius:9px; background:#24354e; }
+.wrist .wristModes { margin-top:5px; width:100%; flex-direction:column; }
+.wristModes button { flex:1; border:0; border-radius:6px; font-size:12px; padding:0 6px; min-height:28px;
+  color:#cdd9ec; background:transparent; }
+.wristModes button:hover:enabled { color:white; background:#3c516e; }
+.wristModes button[aria-pressed="true"] { background:var(--accent,var(--blue)); color:white; }
+dialog:has(#wristZoom) { width:min(840px,88vw); }
+#wristZoom img { display:block; width:100%; max-height:56vh; object-fit:contain; background:#091220; border-radius:9px; }
+#wristZoom .wristModes { margin:12px auto 0; width:174px; }
+@media (max-height:765px) {
+  .wrist .wristModes { flex-direction:row; margin-top:0; }
+  .arm.withWrist > section { padding:4px 0; }
+  .wristControls { gap:4px; }
+}
 .armHead { display:flex; align-items:center; gap:8px; background:var(--wash); padding:0 var(--armPad); }
 .armHead h2 { font-size:18px; color:var(--ink); white-space:nowrap; display:flex; gap:8px; align-items:center; }
 .armHead .dot { background:var(--accent); width:10px; height:10px; }
@@ -287,3 +329,14 @@ dialog h2 { font-size: 17px; }
 .bad { color: var(--red); font-weight: 560; }
 .muted { color: var(--muted); font-size: 12.5px; }
 .mono { font-family: var(--mono); }
+.dc1pair { display:grid; grid-template-columns:1fr 1fr; gap:6px; }
+.dc1pair img { width:100%; aspect-ratio:4/3; background:#142133; object-fit:contain; border-radius:8px; }
+#orinPanel .usbTable td:last-child { text-align:right; }
+#orinPanel .mono { font-size:12px; }
+@media (max-width:1260px) {
+  .brand strong span, header .buildMeta small { display:none; }
+  header .pill { font-size:11px; padding:4px 6px; }
+}
+@media (max-width:1100px) {
+  header .brand strong, header .buildMeta, header .toolbar .ico { display:none; }
+}

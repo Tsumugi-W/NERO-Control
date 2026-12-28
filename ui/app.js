@@ -16,6 +16,7 @@ const SIDES = { left: "左臂", right: "右臂" };
 const state = {
   arms: {},
   live: false,
+  remote: false, lost: false, ports: {}, camera: {}, base: {},
   connected: [],
   config: {},
   presets: ["准备位", "下使能位", "初始位"],
@@ -63,7 +64,8 @@ function request(req) {
   if (stop) stopPending = true;
   waiting = true;
   if (!req.hold && !['view', 'start'].includes(req.kind)) {
-    setReceipt('busy', '执行中', stop ? '请求停止运动…' : '正在处理指令…');
+    const login = req.kind === 'mode' && req.mode === 'orin';
+    setReceipt('busy', '执行中', login ? '正在通过 SSH 登录 j-agx.local…' : stop ? '请求停止运动…' : '正在处理指令…');
   }
   return new Promise(resolve => {
     replies.push(result => { if (stop) stopPending = false; resolve(result); });
@@ -81,9 +83,12 @@ function showModal(title, html) {
 $('#closeModal').onclick = () => $('#modal').close();
 
 function updateHeader() {
-  setPressed('#mode button', 'mode', state.live ? 'live' : 'sim');
+  setPressed('#mode button', 'mode', state.remote ? 'orin' : state.live ? 'live' : 'sim');
   $('#usb').hidden = !state.live;
-  $('#source').textContent = state.live ? '真机实时' : '离线模型';
+  $('#usb').disabled = state.lost;
+  $('#usb').lastChild.textContent = state.remote ? 'Orin 设备' : '连接设备';
+  $('#usb').title = state.remote ? '机械臂、底盘状态与相机' : '扫描并绑定 gs_usb 适配器';
+  $('#source').textContent = state.remote ? (state.lost ? 'Orin 已断开' : 'Orin · SSH') : state.live ? '真机实时' : '离线模型';
   const pill = $('#connPill');
   if (!state.live) {
     pill.className = 'pill';
@@ -94,14 +99,84 @@ function updateHeader() {
       const a = state.arms[s];
       return SIDES[s] + (a && a.rx_hz ? ' ' + a.rx_hz + 'Hz' : '');
     }).join(' / ');
-    pill.textContent = '真机 · ' + info;
+    pill.textContent = (state.remote ? 'Orin · ' : '真机 · ') + info;
   } else {
     pill.className = 'pill warn';
-    pill.textContent = '真机未连接';
+    pill.textContent = state.lost ? 'Orin 已断开' : state.remote ? 'Orin 在线 · 双臂未连接' : '真机未连接';
   }
 }
 
 const PANELS = {};
+const wrists = {};
+
+function renderWrist(side) {
+  const w = wrists[side], cam = state.camera;
+  const serial = cam.bindings?.[side];
+  w.panel.classList.toggle('withWrist', state.remote);
+  w.root.hidden = !state.remote;
+  const rows = (cam.frames || []).filter(f => f.side === side && serial && f.serial === serial);
+  const frame = state.remote && !state.lost && cam.active && !cam.error && rows.length === 1 ? rows[0] : null;
+  const zoom = $('#modal').open && $('#wristZoom')?.dataset.side === side ? $('#wristZoom') : null;
+  const key = frame ? [serial,frame.depth_time,frame.color_time].join('-') : '';
+  if (key !== w.key) {
+    clearTimeout(w.timer);
+    w.key = key;
+    w.stale = false;
+    if (key) w.timer = setTimeout(() => { w.stale = true; renderWrist(side); }, 1700);
+  }
+  const visible = !!frame && !w.stale;
+  const mode = w.feed === 'color' ? '彩色' : '深度';
+  const reason = state.lost ? 'Orin 已断开' : cam.error || (!serial ? '未绑定' :
+    !cam.active ? '预览已关闭' : cam.starting && !w.stale ? '等待画面…' : '画面中断');
+  const status = w.root.querySelector('[data-wrist-state]');
+  status.textContent = visible ? '腕摄在线' : '腕摄离线';
+  status.classList.toggle('online', visible);
+  w.root.querySelector('[data-wrist-serial]').textContent = serial || '—';
+  w.button.disabled = !visible;
+  w.button.title = visible ? '放大' + SIDES[side] + '腕摄 · ' + mode : reason;
+  w.empty.hidden = visible;
+  w.empty.textContent = visible ? '' : reason;
+  if (zoom) {
+    $('#modalTitle').textContent = SIDES[side] + '腕摄 · ' + mode + ' · ' + (serial || '—');
+    zoom.querySelector('p').textContent = visible ? '' : reason;
+  }
+  for (const img of [w.img, zoom?.querySelector('img')]) {
+    if (!img) continue;
+    img.hidden = !visible;
+    if (!visible) {
+      img.removeAttribute('src');
+      delete img.dataset.frame;
+    } else if (img.dataset.frame !== key + w.feed) {
+      img.dataset.frame = key + w.feed;
+      img.alt = SIDES[side] + '腕摄' + mode;
+      img.src = 'data:image/jpeg;base64,' + frame[w.feed];
+    }
+  }
+  for (const control of [w.root, zoom]) {
+    control?.querySelectorAll('[data-feed]').forEach(b =>
+      b.setAttribute('aria-pressed', String(b.dataset.feed === w.feed)));
+  }
+}
+
+function buildWrist(panel, side) {
+  const root = panel.querySelector('.wrist');
+  const w = wrists[side] = {panel, root, feed:'color', key:'', img:root.querySelector('img'),
+    button:root.querySelector('.wristImage'), empty:root.querySelector('[data-empty]')};
+  const wire = el => {
+    el.querySelector('.wristModes').setAttribute('aria-label', SIDES[side] + '腕摄画面');
+    el.querySelectorAll('[data-feed]').forEach(b => b.onclick = () => {
+      w.feed = b.dataset.feed;
+      renderWrist(side);
+    });
+  };
+  wire(root);
+  w.button.onclick = () => {
+    showModal('腕摄', '<div id="wristZoom" data-side="' + side + '"><img alt=""><p></p>' +
+      root.querySelector('.wristModes').outerHTML + '</div>');
+    wire($('#wristZoom'));
+    renderWrist(side);
+  };
+}
 const linked = () => ['both', 'mirror'].includes(state.target);
 const targetFor = side => linked() ? state.target : side;
 const HOLD_MS = 300, PERIOD_MS = 120;
@@ -209,6 +284,7 @@ function buildArm(side) {
   const panel = PANELS[side] = $('[data-side="' + side + '"]');
   panel.append($('#armTemplate').content.cloneNode(true));
   const find = s => panel.querySelector(s);
+  buildWrist(panel, side);
   find('[data-name]').textContent = SIDES[side];
   find('[data-pick]').onclick = () => selectTarget(side);
   find('[data-detail]').onclick = () => openArmDetail(side);
@@ -263,6 +339,7 @@ Object.keys(SIDES).forEach(buildArm);
 
 function renderArms() {
   for (const [side, panel] of Object.entries(PANELS)) {
+    renderWrist(side);
     const d = state.arms[side], health = panel.querySelector('.health');
     const enabled = d && d.bits.reduce((a,b) => a + b, 0);
     const warning = d && (d.feedback_warning || d.joints_stale || d.code.slice(2,4) !== '00');
@@ -312,6 +389,12 @@ function renderAll() {
 window.receive = r => {
   state.arms = r.arms || {};
   state.live = !!r.live;
+  state.remote = !!r.remote;
+  state.lost = !!r.lost;
+  state.base = r.base || {};
+  state.camera = r.camera || {};
+  if (r.ports || !r.remote || r.lost) state.ports = r.ports || {};
+  if (r.lost || r.error) cancelPress();
   state.connected = r.connected || [];
   state.view = r.view || 'iso';
   state.mountCorrected = !!r.mount_corrected;
@@ -336,7 +419,12 @@ window.receive = r => {
     if (r.imageFront) $('#modelFront').src = 'data:image/png;base64,' + r.imageFront;
   }
 
+  if ($('#modal').open && $('#orinPanel')) refreshOrin(r);
   if (r.push) {
+    if (r.error) {
+      setReceipt('error', '连接异常', r.error);
+      addLog(r.error, true);
+    }
     updateHeader();
     renderArms();
     return;
@@ -363,8 +451,11 @@ $$('#speedBtns button').forEach(b => b.onclick = () => { state.speed = +b.datase
 $$('.views button').forEach(b => b.onclick = () => request({ kind: 'view', view: b.dataset.view }));
 $$('#mode button').forEach(b => b.onclick = () => {
   const m = b.dataset.mode;
-  if (state.live === (m === 'live')) return;
-  request({ kind: 'mode', mode: m });
+  if (!state.lost && m === (state.remote ? 'orin' : state.live ? 'live' : 'sim')) return;
+  cancelPress();
+  request({ kind: 'mode', mode: m }).then(r => {
+    if (m === 'orin' && r.remote && !r.error) openOrin(r);
+  });
 });
 
 $('#stopBtn').onclick = () => request({kind:'stop'});
@@ -458,9 +549,76 @@ function openUsbModal(adapters, cfg) {
   $('#connAllUsb').onclick = async () => { const r = await request({ kind: 'connect', side: 'all' }); if (!r.error) $('#modal').close(); };
   $('#discAllUsb').onclick = async () => { await request({ kind: 'disconnect', side: 'all' }); const s = await request({ kind: 'scan_usb' }); openUsbModal(s.adapters || [], s.config || state.config); };
 }
+function refreshOrin(r) {
+  const b = state.base, cam = state.camera;
+  const note = $('#orinNote');
+  if (r.error || r.message) {
+    note.className = r.error ? 'bad' : 'muted';
+    note.textContent = r.error || r.message;
+  }
+  for (const side of ['left', 'right']) {
+    const link = state.ports[side], online = state.connected.includes(side);
+    const btn = $('#orin-' + side);
+    btn.textContent = online ? '断开' : '连接';
+    btn.disabled = state.lost || (!online && !link?.up);
+    $('#port-' + side).textContent = link ? link.iface + ' · ' + link.serial.slice(-8) + (link.up ? '' : ' · 未启动') : '适配器未找到';
+  }
+  $('#baseRead').textContent = state.lost ? '已断开' : b.error || (b.iface + ' · 电池 ' + fmt(b.voltage) + ' V · 纵向 ' +
+    fmt(b.vx,3) + ' m/s · 横向 ' + fmt(b.vy,3) + ' m/s · 角速度 ' + fmt(b.omega,3) + ' rad/s · 故障码 0x' +
+    Number(b.fault).toString(16).padStart(4, '0'));
+  $('#baseRead').className = b.error || b.fault ? 'bad' : 'muted';
+  $('#toggleCamera').textContent = cam.active ? '停止预览' : '开始预览';
+  $$('#orinPanel .modalRow button').forEach(btn => btn.disabled = state.lost);
+  const rows = cam.frames || [];
+  $('#camRead').textContent = cam.error || (cam.active ? (rows.length ? rows.length + ' 台在线 · 关闭窗口后可在两侧面板切换彩色和深度' : '等待画面…') : '预览已关闭');
+  const grid = $('#camGrid');
+  const key = rows.map(f => f.serial).join(',');
+  if (key !== grid.dataset.key) {
+    grid.dataset.key = key;
+    grid.innerHTML = rows.map(f => '<div><p class="muted"></p><div class="dc1pair"><img alt="彩色"><img alt="深度"></div></div>').join('');
+  }
+  rows.forEach((f,i) => {
+    const cell = grid.children[i];
+    cell.querySelector('p').textContent = SIDES[f.side] + ' · ' + f.serial + ' · 有效深度 ' + fmt(f.valid / 2560) + '%';
+    const images = cell.querySelectorAll('img');
+    if (cell.dataset.frame !== String(f.depth_time)) {
+      cell.dataset.frame = f.depth_time;
+      images[0].src = 'data:image/jpeg;base64,' + f.color;
+      images[1].src = 'data:image/jpeg;base64,' + f.depth;
+    }
+  });
+}
+
+function openOrin(r) {
+  const arms = ['left','right'].map(s => '<tr><td>' + SIDES[s] + '</td><td class="mono" id="port-' + s +
+    '"></td><td><button class="line" id="orin-' + s + '"></button></td></tr>').join('');
+  showModal('Orin 设备 · j-agx.local', '<div id="orinPanel"><p id="orinNote"></p>' +
+    '<table class="usbTable"><tbody>' + arms + '</tbody></table>' +
+    '<div class="modalRow"><button class="line" id="orinRefresh">刷新设备</button><button class="line" id="orinOff">断开双臂</button><button class="primary" id="orinBoth">连接双臂</button></div>' +
+    '<div class="modalBox"><strong>底盘 · 静默监听</strong><p id="baseRead"></p></div>' +
+    '<div class="modalRow"><strong>大白 DC1</strong><button class="line" id="toggleCamera"></button></div>' +
+    '<p class="muted" id="camRead"></p><div id="camGrid"></div></div>');
+  for (const side of ['left','right']) {
+    $('#orin-' + side).onclick = () => request({kind:state.connected.includes(side) ? 'disconnect' : 'connect', side});
+  }
+  $('#orinBoth').onclick = () => request({kind:'connect',side:'all'});
+  $('#orinOff').onclick = () => request({kind:'disconnect',side:'all'});
+  $('#orinRefresh').onclick = () => request({kind:'scan_usb'});
+  $('#toggleCamera').onclick = () => request({kind:'camera', enabled:!state.camera.active});
+  refreshOrin(r);
+}
+
+$('#modal').addEventListener('close', () => {
+  if (!$('#modal').open && ($('#orinPanel') || $('#wristZoom'))) $('#inside').replaceChildren();
+});
+
 $('#usb').onclick = async () => {
   if (!state.live) return;
   const s = await request({ kind: 'scan_usb' });
+  if (state.remote) {
+    if (!s.error) openOrin(s);
+    return;
+  }
   openUsbModal(s.adapters || [], s.config || state.config);
 };
 
@@ -542,6 +700,39 @@ async function exercise() {
   };
   try {
     assert($('#model').naturalWidth > 0 && $('#modelTop').naturalWidth > 0 && $('#modelFront').naturalWidth > 0, 'multi-view render');
+    assert($('[data-mode="orin"]') && $('[data-mode="live"]'), 'remote/local routes');
+    // Exercise the remote dialog with fixtures only. Do not open an SSH session.
+    const saved = {...state};
+    const fixture = {live:true, remote:true, arms:{}, connected:[], ports:{
+      left:{iface:'can0', serial:'DEMO0001', up:true}, right:{iface:'can1', serial:'DEMO0002', up:false}
+    }, base:{iface:'can2', voltage:26, fault:0, vx:0, vy:0, omega:0}, camera:{active:false}};
+    window.receive({...fixture,push:true});
+    const wristRows = [
+      {side:'right', serial:'TEST-R', color:'Yw==', depth:'ZA==', depth_time:14, color_time:10},
+      {side:'left', serial:'TEST-L', color:'YQ==', depth:'Yg==', depth_time:12, color_time:8}
+    ];
+    const camera = {bindings:{left:'TEST-L',right:'TEST-R'}, active:true, frames:wristRows};
+    window.receive({...fixture,push:true,camera});
+    const lw = wrists.left, rw = wrists.right;
+    const shows = (w,b64) => !w.img.hidden && w.img.getAttribute('src') === 'data:image/jpeg;base64,'+b64;
+    assert(shows(lw,'YQ==') && shows(rw,'Yw=='), 'camera routing by serial');
+    lw.root.querySelector('[data-feed="depth"]').click();
+    assert(shows(lw,'Yg==') && shows(rw,'Yw=='), 'independent camera selection');
+    for (const button of $$('.arm button, .shared button, #stopBtn')) {
+      const rect = button.getBoundingClientRect();
+      assert(rect.height >= 20 && rect.top >= 0 && rect.bottom <= innerHeight+1 && rect.left >= 0 && rect.right <= innerWidth+1,
+        'wrist layout ' + button.textContent + ' ' + rect.height);
+    }
+    window.receive({...fixture,push:true,camera:{...camera,frames:[wristRows[0]]}});
+    assert(lw.img.hidden && !lw.img.hasAttribute('src') && shows(rw,'Yw=='), 'missing left camera');
+    lw.root.querySelector('[data-feed="color"]').click();
+    openOrin({message:'离线窗口检查'});
+    assert($('#baseRead').textContent.includes('26.0 V') && $('#orin-right').disabled && !$('#orin-left').disabled, 'Orin telemetry');
+    window.receive({...fixture,push:true,lost:true,base:{},error:'离线断线测试'});
+    assert(!$('#baseRead').textContent.includes('26.0 V') && $('#orinBoth').disabled, 'stale Orin state');
+    $('#modal').close();
+    Object.assign(state,saved);
+    renderAll();
 
     const waitReply = async () => {
       for (let i = 0; waiting && i < 150; i++) await delay(40);
@@ -556,6 +747,7 @@ async function exercise() {
     };
     assert($$('.jointRow').length === 14 && $$('[data-preset]').length === 6, 'full panels');
     for (const b of $$('.arm button, .shared button, #stopBtn')) {
+      if (b.closest('.wrist[hidden]')) continue;
       const r = b.getBoundingClientRect();
       assert(r.height >= 20 && r.top >= 0 && r.bottom <= innerHeight + 1 && r.left >= 0 && r.right <= innerWidth + 1,
         'button clipped: ' + b.textContent);

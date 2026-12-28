@@ -14,7 +14,8 @@
   </div>
   <nav id="mode" class="switch" aria-label="运行模式">
     <button data-mode="sim" aria-pressed="true"><i data-ico="box"></i>离线演练</button>
-    <button data-mode="live" aria-pressed="false"><i data-ico="chip"></i>真机操控</button>
+    <button data-mode="orin" aria-pressed="false"><i data-ico="chip"></i>Orin 远程</button>
+    <button data-mode="live" aria-pressed="false">Mac 直连</button>
   </nav>
   <div class="toolbar">
     <button id="usb" class="line" hidden title="扫描并绑定 gs_usb 适配器"><i data-ico="chip"></i>连接设备</button>
@@ -22,7 +23,7 @@
     <button id="settingsBtn" class="line" title="左肩预览修正、命令行与日志"><i data-ico="sliders"></i>设置</button>
     <button id="helpBtn" class="flat" title="按键与操作说明"><i data-ico="help"></i>说明</button>
     <div id="buildMeta" class="buildMeta" title="版本号与代码更新时间">
-      <b id="buildVer">v2.0.2</b>
+      <b id="buildVer">v2.0.4</b>
       <small id="buildTime">—</small>
     </div>
   </div>
@@ -119,6 +120,17 @@
     <button class="keyboard" data-pick title="选择键盘控制的手臂">键盘</button>
     <span class="health"></span>
     <button class="flat detail" data-detail>详情 ↗</button>
+  </div>
+  <div class="wrist" hidden>
+    <button class="wristImage" disabled><img hidden alt=""><span data-empty>等待画面</span><i aria-hidden="true">⤢</i></button>
+    <div class="wristControls">
+      <b data-wrist-state></b>
+      <small data-wrist-serial></small>
+      <div class="wristModes" role="group">
+        <button data-feed="color" aria-pressed="true">彩色</button>
+        <button data-feed="depth" aria-pressed="false">深度</button>
+      </div>
+    </div>
   </div>
   <section class="poseBlock">
     <div class="poseHead"><h3>位置 <small>mm</small></h3><h3>姿态 <small>°</small></h3></div>

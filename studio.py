@@ -15,6 +15,7 @@ import traceback
 
 from console import ROOT
 from console.controller import Console, SIDES
+from console.orin import PanelSession
 from nero.version import __version__
 
 os.environ["MUJOCO_GL"] = "disable"
@@ -55,27 +56,22 @@ def _pose_key(arms: dict, mount_corrected: bool):
 
 
 def run(capture: str | None = None) -> int:
-    controller = Console(allow_live=(capture is None))
+    session = PanelSession(Console(allow_live=(capture is None)))
+    session_lock = threading.Lock()
     io_lock = threading.Lock()
     stop_push = threading.Event()
     cache = {"main_key": None, "pose_key": None}
 
     def emit(child, response: dict, *, is_push: bool = False) -> None:
-        arms = controller.arms
-        response.update(
-            live=controller.live,
-            arms=arms,
-            connected=controller.connected_sides(),
-            view=controller.view,
-            mount_corrected=controller.mount_corrected,
-        )
+        arms = response["arms"]
+        view, corrected = response["view"], response["mount_corrected"]
         if is_push:
             response["push"] = True
 
         raw_qs = tuple(tuple(arms[s]["q"]) if s in arms else None for s in SIDES)
         widths = _widths_mm(arms)
-        pose_k = (_pose_key(arms, controller.mount_corrected), widths)
-        main_k = (pose_k, controller.view)
+        pose_k = (_pose_key(arms, corrected), widths)
+        main_k = (pose_k, view)
 
         if not any(q is not None for q in raw_qs):
             cache["main_key"] = None
@@ -87,7 +83,7 @@ def run(capture: str | None = None) -> int:
             filled = tuple(q if q is not None else tuple(EXAMPLE[s]) for s, q in zip(SIDES, raw_qs))
             if cache["main_key"] != main_k:
                 try:
-                    raw = picture(*filled, controller.view, controller.mount_corrected, 1000, 560, widths)
+                    raw = picture(*filled, view, corrected, 1000, 560, widths)
                     response["image"] = base64.b64encode(raw).decode("ascii")
                     cache["main_key"] = main_k
                 except Exception as exc:
@@ -97,8 +93,8 @@ def run(capture: str | None = None) -> int:
                     cache["main_key"] = None
             if cache["pose_key"] != pose_k:
                 try:
-                    top_raw = picture(*filled, "top", controller.mount_corrected, 500, 280, widths)
-                    front_raw = picture(*filled, "front", controller.mount_corrected, 500, 280, widths)
+                    top_raw = picture(*filled, "top", corrected, 500, 280, widths)
+                    front_raw = picture(*filled, "front", corrected, 500, 280, widths)
                     response["imageTop"] = base64.b64encode(top_raw).decode("ascii")
                     response["imageFront"] = base64.b64encode(front_raw).decode("ascii")
                     cache["pose_key"] = pose_k
@@ -127,12 +123,15 @@ def run(capture: str | None = None) -> int:
 
             def live_pusher():
                 while not stop_push.is_set() and child.poll() is None:
-                    time.sleep(0.15)
-                    if controller.live and controller.connected_sides():
-                        try:
-                            emit(child, {}, is_push=True)
-                        except Exception:
-                            pass
+                    # Keep the last preview fresh without changing local USB polling.
+                    remote = session.remote
+                    time.sleep(0.095 if remote and remote.preview else 0.15)
+                    with session_lock:
+                        if session.polling and not stop_push.is_set():
+                            try:
+                                emit(child, session.handle({"kind": "poll"}), is_push=True)
+                            except BrokenPipeError:
+                                return
 
             pusher = threading.Thread(target=live_pusher, name="nero-ui-push", daemon=True)
             pusher.start()
@@ -140,17 +139,16 @@ def run(capture: str | None = None) -> int:
             try:
                 assert child.stdout is not None
                 for line in child.stdout:
-                    try:
-                        response = controller.handle(json.loads(line))
-                    except Exception as exc:
-                        controller.pending = None
-                        response = {"error": str(exc) or type(exc).__name__}
-                        if capture:
-                            traceback.print_exc()
-                    emit(child, response, is_push=False)
+                    with session_lock:
+                        try:
+                            req = json.loads(line)
+                        except ValueError:
+                            req = {"kind": "invalid"}
+                        emit(child, session.handle(req), is_push=False)
             finally:
                 stop_push.set()
-                controller.close()
+                with session_lock:
+                    session.close()
                 if watchdog:
                     watchdog.cancel()
             return child.wait()

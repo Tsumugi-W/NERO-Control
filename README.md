@@ -1,20 +1,56 @@
-# NERO Control 2.0.2
+# NERO Control 2.0.4
 
-**松灵 NERO 双臂上位机与 Python SDK** · Apple 芯片 Mac（团队使用 M5） · 2026-12-25 13:32
+**松灵 NERO 双臂上位机与 Python SDK** · Apple 芯片 Mac（团队使用 M5） · 2026-12-28 17:08
 
 [另一台 Mac 接入 Orin](#orin) · [机器人接线、相机选型与待办](docs/orin-usb.md) · [SDK 与源码开发](#sdk-与源码开发)
 
 ## 在另一台 Mac 上打开 App
 
-**[下载 NERO Control 2.0.2 · Mac App（约 20 MB）](macOS/NERO-Control-2.0.2-macOS-arm64.zip?raw=true)**
+**[下载 NERO Control 2.0.4 · Mac App（约 20 MB）](macOS/NERO-Control-2.0.4-macOS-arm64.zip?raw=true)**
 
 1. 解压下载的 ZIP，将 `NERO Control.app` 拖到「应用程序」。
-2. 双击打开。窗口标题应为 **NERO Control 2.0.2**，右上角显示 `v2.0.2` 和 `2026-12-25 13:32`。默认进入「离线演练」，左右两侧是各自的控制面板，中间是整机模型和公共设置。无需安装 Python、Xcode 或连接机械臂。
+2. 双击打开。窗口标题应为 **NERO Control 2.0.4**，右上角显示 `v2.0.4` 和 `2026-12-28 17:08`。默认进入「离线演练」，左右两侧是各自的控制面板，中间是整机模型和公共设置。无需安装 Python、Xcode 或连接机械臂。
 3. 如果已经下载整个仓库，解压仓库后直接双击根目录的 `启动上位机.command`，它会在没有项目虚拟环境时自动解压并打开随附的 App。也可以手动解压 [macOS 目录](macOS/) 中的同一份 ZIP。
 
 此包使用本地签名，未做 Apple 公证。若系统提示无法验证开发者，请先确认文件来自本仓库，再按 [Apple 的首次打开说明](https://support.apple.com/zh-cn/guide/mac-help/mh40616/mac) 在「系统设置 → 隐私与安全性」中处理。无需关闭系统安全保护。
 
-![NERO Control 2.0.2 独立 App 的左右臂面板](docs/console-2.0.2.png)
+![NERO Control 2.0.4 独立 App 的左右臂面板](docs/console-2.0.4.png)
+
+<a id="orin"></a>
+
+## 从另一台 Mac 通过 SSH 接入 Orin
+
+实验室的 Jetson AGX Orin 已部署配套程序。用 **Apple 芯片 Mac** 下载上面的 [2.0.4 独立 App](macOS/NERO-Control-2.0.4-macOS-arm64.zip?raw=true) 即可，Mac 端无需安装 Python、相机 SDK 或 CAN 驱动。双臂、底盘和腕摄仍接在 Orin 上，设备绑定由 Orin 保存。离开实验室网络时可以使用 **离线演练**。
+
+### 新 Mac 首次接入
+
+1. 确认 Orin 已开机，Mac 和它在可互访的实验室局域网。向团队取得 `j` 账号的登录授权。可用密码或已登记的 SSH 密钥，密码不写入仓库。
+2. 在 Mac 上按 **⌘ + 空格**，搜索并打开「终端」，粘贴下方整行命令。App 会严格核对主机身份，所以每台新 Mac 先做一次这步检查。
+
+   ```sh
+   ssh -o StrictHostKeyChecking=ask -o HostKeyAlgorithms=ssh-ed25519 -o ForwardAgent=no -o ConnectTimeout=8 j@j-agx.local 'hostname && cd /home/j/NERO-Control && .venv/bin/python -B -c "import console.orin_server, nero_control as n; print(n.__version__)"'
+   ```
+
+3. 首次提示确认主机时，核对 **ED25519** 指纹。下方是团队已连接过的 Mac 保存的记录。只有一致时才输入 `yes` 回车。若提示输入登录密码，输入时屏幕不会显示字符，输完按回车。
+
+   `SHA256:SeYET4TLVyFwW0T8zp0Naz9Le5bYu4+9geYN53jP5cs`
+
+4. 依次看到 `j-agx` 和 `2.0.4` 并返回 Mac 提示符，说明登录成功且工控机能加载对应程序。此检查不启动相机或 CAN。以后直接打开 App，只有需要时才会再询问密码。[连接问题排查](#orin-help) · [可选密钥登录与 AI Agent](#orin-key)
+
+### 通过 Orin 连接机器人
+
+1. **换 Mac 时**，让上一台 Mac 的操作员先确认设备状态，再切回「离线演练」。同一个 Orin 账号同时只允许一个上位机会话。
+2. **仅在 Orin 重启或 USB 重新插拔后**，由现场人员确认设备身份、供电与接线，再双击仓库里的 [准备 Orin.command](准备%20Orin.command)。此步骤配置 CAN 和相机访问权限，可能需要登录及 sudo 密码。若只下载了 App，现场人员可在 Mac 终端执行同一条命令。已准备好的接口跳过这一步。
+
+   ```sh
+   ssh -t -o StrictHostKeyChecking=yes -o ForwardAgent=no j@j-agx.local 'cd /home/j/NERO-Control && exec .venv/bin/python -B tools/prepare_orin.py'
+   ```
+
+3. 打开 App，选择 **Orin 远程**。App 通过 SSH 自动启动工控机端程序，优先使用 SSH 密钥，密码登录时在系统弹窗输入。设备页显示两路适配器序列号末八位和底盘只读状态。核对侧别后选择单臂或 **连接双臂**。连接只读取广播，不会自动使能。关闭设备页即可看两侧实时面板。
+4. 进入 Orin 远程后自动预览已绑定的腕摄，关闭设备页后继续显示。左右控制面板上方各有 **彩色** 和 **深度** 两个按钮，可以独立切换。点击画面放大。右上角 **Orin 设备** 可停止或重开两路预览。断流后清除过期画面，未绑定的相机不会代替另一侧。彩色和深度未做时间同步或像素对齐。
+5. 选择 **离线演练** 退出远程会话。切换模式、退出或断网只关闭通信，不会向真机发停机或失能指令。失联后先确认真机状态，再点击 **Orin 远程** 重新连接。原指令不会自动重放。预设读写使用当前控制端的文件，远程自定义预设与 Mac 本地预设分开。
+
+**验证范围**　Mac 通过 SSH 读到双臂、夹爪及底盘反馈，两台 DC1 已同时采集彩色和深度，实机只读测试已验证主面板左彩色、右深度和双臂反馈同时显示。预览为降帧显示，长时间稳定性待验证。远程运动、使能和夹爪操作只做了离线测试。底盘只收不发。现场出现过未定位的滴声，先排查声源及供电，再进行带载或动作验证。[设备参数、部署和验收项](docs/orin-usb.md#remote)
 
 ### 两侧面板怎么用
 
@@ -30,9 +66,9 @@
 
 在「双臂同向」或「左右镜像」下，位置、姿态和关节联动，预设位会调用左右臂各自保存的角度。夹爪始终分侧操作。初始位、准备位和下使能位沿用已有角度，下使能位只回位。
 
-### 第一次使用真机前
+### Mac 直连时绑定设备
 
-App 不携带开发电脑的设备序列号。由现场操作员在「真机操控 → 连接设备」中核对左右臂对应的 USB-CAN 序列号并分侧绑定。独立 App 和已安装的 SDK 使用 `~/Library/Application Support/NERO-Control/arms.json`，源码运行使用仓库内的 `config/arms.json`。
+App 不携带开发电脑的设备序列号。Mac 直连时由现场操作员在「Mac 直连 → 连接设备」中核对左右臂对应的 USB-CAN 序列号并分侧绑定。独立 App 和已安装的 SDK 使用 `~/Library/Application Support/NERO-Control/arms.json`，源码运行使用仓库内的 `config/arms.json`。
 
 > **2.0.1 更新（2026-12-25 11:51）**
 > - **矫正左臂下使能位（Park）**：左臂重新标零后已与右臂零位对称，将 `PARK_DEG["left"]` 的 `J1` 减去 90°（`94.286° → 4.286°`），使左右双臂在下使能位均自然垂直下垂（首次真机测试仍建议选 `1%` 速度并在旁监护）。
@@ -43,24 +79,35 @@ App 不携带开发电脑的设备序列号。由现场操作员在「真机操�
 
 > **安全提示**　下使能位（Park）仅执行运动到位，不会自动失能；现场首次调用下使能位、准备位或点到点路径时请先用 `1%` 低速验证净空，失能前做好机械承托。
 
-<a id="orin"></a>
+<a id="orin-help"></a>
 
-## 从另一台 Mac 通过 SSH 接入 Orin
+## Orin 连接排查
 
-团队的 Jetson AGX Orin 运行 Ubuntu 20.04 ARM64，项目在 `/home/j/NERO-Control`，使用项目内的 `.venv`。另一台 Mac 或其 AI Agent 可以通过 SSH 开发、看日志和离线测试。**2.0.2 的 Mac App 仍用本机 USB-CAN，尚未接入 Orin 远程控制服务。** 只使用 Mac App 可以跳过本节。
+手动登录用 `ssh j@j-agx.local`。工控机运行 Ubuntu 20.04 ARM64，登录后执行 `cd /home/j/NERO-Control && source .venv/bin/activate`，结束后用 `exit` 返回 Mac。
 
-### 新 Mac 首次接入
+| 现象 | 处理方法 |
+| --- | --- |
+| `Could not resolve hostname` 或连接超时 | 确认 Orin 开机、两机网络互通。若只有 `.local` 无法解析，使用下方的 IP 配置。 |
+| `Host key verification failed` 或提示主机密钥变化 | 新 Mac 先完成[首次接入](#orin)。若指纹不同，停止连接，请现场人员在 Orin 本机运行 `ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub` 核对，确认原因后再更新本机记录。 |
+| `Permission denied` | 核对 `j` 账号的登录凭据或公钥登记。下载 App 不会自动取得账号权限。 |
+| 版本不符或找不到 `console.orin_server` | 请维护者核对 Orin 的项目目录、虚拟环境与[部署说明](docs/orin-usb.md#remote)。 |
+| 提示已有上位机连接 | 请原操作员确认现场状态后退出远程会话，再从新 Mac 接入。 |
+| 能登录但看不到设备或画面 | 核对 Orin 端 USB 连接、序列号绑定和访问权限，见[现场连接与部署](docs/orin-usb.md#remote)。 |
 
-1. 两机接入同一可互访的局域网。先请现场人员在 Orin 本机或已信任的 ToDesk 桌面运行 `ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub`，取得主机指纹。
-2. 在 Mac 终端执行下方命令。首次连接时对照 **ED25519 的 SHA256 指纹**，一致再接受，由账号持有人在终端完成登录。指纹变化时先核实主机身份。命令在 Orin 上检查仓库和版本后自动返回 Mac。
+**局域网可达但名称解析失败时**，请现场人员在 Orin 执行 `hostname -I`，确认与 Mac 同网段的地址。将下段放入 Mac 的 `~/.ssh/config`，放在 `Host *` 前，将示例地址 `192.0.2.10` 换成实测 IP。若已有同名条目，合并到原条目。保存后重试[首次接入](#orin)，App 与准备脚本仍使用 `j-agx.local`。地址变化时更新 `HostName`，恢复名称解析后可以移除这段配置。
 
-```sh
-ssh -o HostKeyAlgorithms=ssh-ed25519 -o ForwardAgent=no j@j-agx.local 'cd /home/j/NERO-Control && git --no-optional-locks status -sb && .venv/bin/python -B -c "import nero_control as n; print(n.__version__)"'
+```sshconfig
+Host j-agx.local nero-orin
+    HostName 192.0.2.10
+    HostKeyAlias j-agx.local
+    User j
+    ForwardAgent no
+    StrictHostKeyChecking yes
 ```
 
-以后手动登录用 `ssh j@j-agx.local`。登录后执行 `cd /home/j/NERO-Control && source .venv/bin/activate`，工作结束用 `exit` 返回 Mac。
+`HostKeyAlias` 让临时 IP 沿用同一份主机身份记录。详见 [OpenSSH 主机别名](https://man.openbsd.org/ssh_config#HostKeyAlias) 和 [首次连接的指纹核对](https://man.openbsd.org/ssh#VERIFYING_HOST_KEYS)。
 
-若出现 `Could not resolve hostname`，先核实 Orin 开机、Wi-Fi 客户端间可互访，且网络允许解析 `.local`。也可由现场人员在 Orin 用 `hostname -I` 核对当前局域网地址，将下文的 `j-agx.local` 换成该地址，先重新核对指纹。不要将临时 IP 写进仓库。
+<a id="orin-key"></a>
 
 ### 让这台 Mac 的 AI Agent 复用授权
 
@@ -74,11 +121,12 @@ ssh-copy-id -i ~/.ssh/nero_orin_ed25519.pub -o StrictHostKeyChecking=yes -o Forw
 
 如没有 `ssh-copy-id`，可让管理员把该 `.pub` 文件的完整一行追加到 Orin 上 `j` 用户的 `~/.ssh/authorized_keys`。私钥只留在本机，密码、密钥口令和远程桌面凭据均不交给 Agent 或提交到 Git。撤销某台 Mac 的权限时只删除它对应的公钥行。
 
-在 Mac 的 `~/.ssh/config` 中将下段放在通配的 `Host *` 前。已有同名条目时合并。该别名只用于此工控机。
+在 Mac 的 `~/.ssh/config` 中将下段放在通配的 `Host *` 前。若已按上节配置 IP，只需将密钥相关的四行合并到同一段并保留实际 IP。App 使用 `j-agx.local`，终端和 Agent 也可用 `nero-orin`。
 
 ```sshconfig
-Host nero-orin
+Host j-agx.local nero-orin
     HostName j-agx.local
+    HostKeyAlias j-agx.local
     User j
     IdentityFile ~/.ssh/nero_orin_ed25519
     IdentitiesOnly yes
@@ -88,7 +136,7 @@ Host nero-orin
     StrictHostKeyChecking yes
 ```
 
-**在 Mac 上验收非交互登录**。下方命令只查看主机、仓库和 SDK 版本。部署基线为 `j-agx` 和 `2.0.2`，分支及改动以实际输出为准。
+**验证免交互登录**　请在 Mac 上执行下方命令，查看主机、仓库和 SDK 版本。部署基线为 `j-agx` 和 `2.0.4`，分支及改动以实际输出为准。
 
 ```sh
 ssh -o BatchMode=yes nero-orin 'cd /home/j/NERO-Control && hostname && git --no-optional-locks status -sb && .venv/bin/python -B -c "import nero_control as n; print(n.__version__)"'
@@ -106,10 +154,10 @@ ssh -o BatchMode=yes nero-orin 'cd /home/j/NERO-Control && hostname && git --no-
 
 只使用 App 可跳过本节。仓库包含完整的 Python SDK、上位机界面、Mac 窗口和构建脚本。源码开发使用 Apple 芯片 Mac、Python 3.10+（本次使用 3.13）和 Xcode Command Line Tools。以下命令均在仓库根目录执行。
 
-**只安装 SDK** 时，在 Python 虚拟环境中执行以下命令。安装包也可以[单独下载](macOS/nero_control-2.0.2-py3-none-any.whl?raw=true)。
+**只安装 SDK** 时，在 Python 虚拟环境中执行以下命令。安装包也可以[单独下载](macOS/nero_control-2.0.4-py3-none-any.whl?raw=true)。
 
 ```sh
-python -m pip install macOS/nero_control-2.0.2-py3-none-any.whl
+python -m pip install macOS/nero_control-2.0.4-py3-none-any.whl
 nero-control ready --arm right --preview
 ```
 
@@ -124,7 +172,7 @@ python studio.py
 
 此后可双击 `启动上位机.command` 使用项目的 `.venv` 启动最新源码。重新打包见[开发与构建说明](HANDOFF.md)。
 
-### 1. 扫描并绑定 USB-CAN 适配器（gs_usb）
+### 1. Mac 直连时扫描并绑定 USB-CAN 适配器（gs_usb）
 
 ```sh
 python nero_control.py scan
@@ -218,6 +266,9 @@ Python 提供 `arm.get_gripper_status()`、`arm.move_gripper_m(value, force)`、
 | `core/nero/arm.py`、`cli.py` | 长连接 `NeroArm` / `DualArm` SDK 与终端 CLI |
 | `core/nero/body.py` | 左右臂基座与机身间的坐标变换、同向与镜像增量 |
 | `console/`、`studio.py` | 上位机控制逻辑、MuJoCo 预览与实时反馈 |
+| `console/orin.py`、`console/orin_server.py`、`console/orin_io.py` | Mac SSH 会话、Orin 控制端和三路 CAN 通信 |
+| `console/dc1.py`、`tools/dc1_stream.cpp`、`tools/build_dc1.sh` | 双腕相机序列号匹配、彩色和深度采集与构建 |
+| `准备 Orin.command`、`tools/prepare_orin.py` | 由现场操作员准备 Orin 的 CAN 接口与相机权限 |
 | `ui/`、`native/window.m` | HTML、CSS、JavaScript 操作界面和 macOS WebKit 窗口 |
 | `tools/build_mac.py`、`tools/build_sdk.py`、`macOS/` | App 和 SDK 打包脚本及可下载的版本文件 |
 
