@@ -1,0 +1,233 @@
+{
+  "camera": "DC1-LEFT",
+  "depth_format": "Y12 640x400 30fps, factory pipeline, default software filter. 24 frames sampled per condition. No hole filling added.",
+  "method": "before = center1 + center2 (book); after = post_film (checkerboard). Same sensor coordinates. 0 counts as missing. The scene differs. The desk ROI is selected retrospectively outside both the book and checkerboard, native x=48..149, y=220..314.",
+  "source_files": {
+    "center1": "79a2625e02035cba3debe19bf925e6cfce3aa27026ff3b20a21089c057007f18",
+    "center2": "f3e718019540e4c130a404dd41f0499a4e22f7eb3113d568a3c1fa431e3d85e7",
+    "post_film": "957fe22661fc946ddc1077808bf912f245d45610d8e538cf94099c89ff13837c",
+    "a": "398d6af9332613170c20966b9b3404666de96412ce19a010a95d317e4f73f27e",
+    "b": "82e7a281a05fb953c1bf4bad25136a8c5a25188769b2b01cc28d1eaee484fb0c",
+    "check2": "e23e97a69fa9a8473d53ea411a005e2bcf74c2c24e5c502919c84d4a3cccbb0a"
+  },
+  "before": {
+    "time": [
+      "2026-12-29T14:02:23.923388+08:00",
+      "2026-12-29T14:02:39.721956+08:00"
+    ],
+    "full": {
+      "n": 24,
+      "mean_percent": 11.874869791666669,
+      "min_percent": 11.009375,
+      "max_percent": 12.60625,
+      "valid": 729592,
+      "count": 6144000
+    },
+    "bottom140": {
+      "n": 24,
+      "mean_percent": 0.0,
+      "min_percent": 0.0,
+      "max_percent": 0.0,
+      "valid": 0,
+      "count": 2150400
+    },
+    "right240": {
+      "n": 24,
+      "mean_percent": 0.0,
+      "min_percent": 0.0,
+      "max_percent": 0.0,
+      "valid": 0,
+      "count": 2304000
+    },
+    "desk": {
+      "n": 24,
+      "mean_percent": 0.0,
+      "min_percent": 0.0,
+      "max_percent": 0.0,
+      "valid": 0,
+      "count": 232560
+    }
+  },
+  "after": {
+    "time": [
+      "2026-12-29T14:22:40.269538+08:00",
+      "2026-12-29T14:22:42.568387+08:00"
+    ],
+    "full": {
+      "n": 24,
+      "mean_percent": 50.03619791666667,
+      "min_percent": 49.328125,
+      "max_percent": 50.6703125,
+      "valid": 3074224,
+      "count": 6144000
+    },
+    "bottom140": {
+      "n": 24,
+      "mean_percent": 29.519159226190478,
+      "min_percent": 29.428571428571427,
+      "max_percent": 29.638392857142858,
+      "valid": 634780,
+      "count": 2150400
+    },
+    "right240": {
+      "n": 24,
+      "mean_percent": 18.148958333333333,
+      "min_percent": 16.579166666666666,
+      "max_percent": 19.379166666666666,
+      "valid": 418152,
+      "count": 2304000
+    },
+    "desk": {
+      "n": 24,
+      "mean_percent": 100.0,
+      "min_percent": 100.0,
+      "max_percent": 100.0,
+      "valid": 232560,
+      "count": 232560
+    }
+  },
+  "rgb_background": {
+    "detected": 161,
+    "tracked": 121,
+    "median_displacement_px": 0.17445771396160126,
+    "p90_displacement_px": 0.28948384523391724
+  },
+  "checker": [
+    {
+      "side": "left",
+      "group": "a",
+      "n": 12,
+      "rgb_used": 12,
+      "cx_mm": 663.4621119419688,
+      "board_pixels": 9033,
+      "overall_valid": 0.05234114583333333,
+      "board_valid": 0.0,
+      "board_valid_counts": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "max_rgb_reprojection_rms": 0.17055578487135079
+    },
+    {
+      "side": "left",
+      "group": "b",
+      "n": 12,
+      "rgb_used": 12,
+      "cx_mm": 663.513103489219,
+      "board_pixels": 9031,
+      "overall_valid": 0.05215364583333333,
+      "board_valid": 0.0,
+      "board_valid_counts": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "max_rgb_reprojection_rms": 0.17116627619163347
+    },
+    {
+      "side": "left",
+      "group": "check2",
+      "n": 12,
+      "rgb_used": 12,
+      "cx_mm": 663.5767974270278,
+      "board_pixels": 9027,
+      "overall_valid": 0.04868489583333333,
+      "board_valid": 0.00290794283815221,
+      "board_valid_counts": [
+        0,
+        0,
+        315,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "max_rgb_reprojection_rms": 0.18255308548287888,
+      "median_z_mm": -45.55124427952512,
+      "median_normal_mm": -33.25750812876443,
+      "p95_abs_normal_mm": 38.81427776172699,
+      "median_abs_normal_mm": 33.25750812876443,
+      "p95_abs_z_mm": 52.01485730850282,
+      "median_ratio": 0.9371316290949764
+    },
+    {
+      "side": "left",
+      "group": "post_film",
+      "n": 24,
+      "rgb_used": 24,
+      "cx_mm": 760.6832757449722,
+      "board_pixels": 6264,
+      "overall_valid": 0.5003619791666667,
+      "board_valid": 1.0,
+      "board_valid_counts": [
+        6264,
+        6264,
+        6264,
+        6264,
+        6264,
+        6264,
+        6264,
+        6264,
+        6264,
+        6264,
+        6264,
+        6264,
+        6264,
+        6264,
+        6264,
+        6264,
+        6264,
+        6264,
+        6264,
+        6264,
+        6264,
+        6264,
+        6264,
+        6264
+      ],
+      "max_rgb_reprojection_rms": 0.11968645856226268,
+      "median_z_mm": -24.378456632394432,
+      "median_normal_mm": -17.903063781859807,
+      "p95_abs_normal_mm": 24.49905244484802,
+      "median_abs_normal_mm": 17.903063781859807,
+      "p95_abs_z_mm": 32.53862975762604,
+      "median_ratio": 0.967966220937589
+    }
+  ],
+  "old_checker_pct": 0.09689564800118121,
+  "checker_post_stats": {
+    "span_per_frame_median_z_minus_rgb_mm": [
+      -24.61567006788937,
+      -23.960885043399912
+    ],
+    "depth_plane_fit_p95_abs_mm": 3.0934628997369704,
+    "pixels": 6264,
+    "samples": 150336,
+    "valid_samples": 150336,
+    "note": "Optical-axis Z difference relative to RGB PnP estimate using 20 mm spacing, no metrological truth. Secondary residual of temporal median depths about their own best-fitting plane reflects flatness only."
+  }
+}

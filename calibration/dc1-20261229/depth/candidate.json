@@ -1,0 +1,274 @@
+{
+  "version": 1,
+  "scope": "Diagnostic only: stationary plane in observed field; unsupported for motion, other surfaces, untested distances and outside footprint.",
+  "units": "depth millimeters; x,y zero-based native depth pixels, not RGB",
+  "width": 640,
+  "height": 400,
+  "train": [
+    "P00",
+    "T01",
+    "T02",
+    "T03",
+    "T04",
+    "T05"
+  ],
+  "independent_positions": [
+    "V01",
+    "V02",
+    "V03",
+    "V04"
+  ],
+  "applied_to_robot": false,
+  "cameras": {
+    "left": {
+      "serial": "DC1-LEFT",
+      "model": "reciprocal_uv",
+      "coefficients": [
+        -44.67611476392644,
+        28.668255808225673,
+        0.5952666024705319
+      ],
+      "observations": [
+        {
+          "center_mm": 760.3627945432852,
+          "coverage": 1.0,
+          "n": 16,
+          "max_board_motion_px": 0.03929592529686819,
+          "max_pnp_rms_px": 0.11936721972523574,
+          "samples": 100320,
+          "valid": 100320,
+          "z_limits": [
+            666.0,
+            804.0
+          ],
+          "box": [
+            261,
+            145,
+            381,
+            209
+          ]
+        },
+        {
+          "center_mm": 735.9427118176283,
+          "coverage": 1.0,
+          "n": 16,
+          "max_board_motion_px": 0.0607509505927335,
+          "max_pnp_rms_px": 0.1093927944794405,
+          "samples": 110608,
+          "valid": 110608,
+          "z_limits": [
+            641.0,
+            781.0
+          ],
+          "box": [
+            237,
+            149,
+            365,
+            224
+          ]
+        },
+        {
+          "center_mm": 781.5298710925565,
+          "coverage": 1.0,
+          "n": 16,
+          "max_board_motion_px": 0.09994726477095058,
+          "max_pnp_rms_px": 0.17191009294157156,
+          "samples": 92304,
+          "valid": 92304,
+          "z_limits": [
+            690.0,
+            826.0
+          ],
+          "box": [
+            282,
+            139,
+            402,
+            210
+          ]
+        },
+        {
+          "center_mm": 777.615578256329,
+          "coverage": 1.0,
+          "n": 16,
+          "max_board_motion_px": 0.05327407016298177,
+          "max_pnp_rms_px": 0.12714460995073137,
+          "samples": 93728,
+          "valid": 93728,
+          "z_limits": [
+            685.0,
+            825.0
+          ],
+          "box": [
+            264,
+            132,
+            385,
+            200
+          ]
+        },
+        {
+          "center_mm": 747.3377725809216,
+          "coverage": 1.0,
+          "n": 16,
+          "max_board_motion_px": 0.05420722874045399,
+          "max_pnp_rms_px": 0.1145171848708862,
+          "samples": 105472,
+          "valid": 105472,
+          "z_limits": [
+            647.0,
+            789.0
+          ],
+          "box": [
+            227,
+            133,
+            354,
+            204
+          ]
+        },
+        {
+          "center_mm": 719.0421256494852,
+          "coverage": 1.0,
+          "n": 16,
+          "max_board_motion_px": 0.07428045928408317,
+          "max_pnp_rms_px": 0.13133044949010508,
+          "samples": 109008,
+          "valid": 109008,
+          "z_limits": [
+            626.0,
+            763.0
+          ],
+          "box": [
+            258,
+            115,
+            385,
+            181
+          ]
+        }
+      ]
+    },
+    "right": {
+      "serial": "DC1-RIGHT",
+      "model": "uv",
+      "coefficients": [
+        1.8062315640079207,
+        2.834800462471662,
+        -1.6225251897027655
+      ],
+      "observations": [
+        {
+          "center_mm": 605.0496811152052,
+          "coverage": 1.0,
+          "n": 16,
+          "max_board_motion_px": 0.05069949206586405,
+          "max_pnp_rms_px": 0.06906246003528446,
+          "samples": 181344,
+          "valid": 181344,
+          "z_limits": [
+            534.0,
+            668.0
+          ],
+          "box": [
+            319,
+            139,
+            486,
+            264
+          ]
+        },
+        {
+          "center_mm": 622.6731857306823,
+          "coverage": 1.0,
+          "n": 16,
+          "max_board_motion_px": 0.030155191974814782,
+          "max_pnp_rms_px": 0.0899920779553099,
+          "samples": 165712,
+          "valid": 165712,
+          "z_limits": [
+            552.0,
+            686.0
+          ],
+          "box": [
+            292,
+            142,
+            451,
+            256
+          ]
+        },
+        {
+          "center_mm": 581.146490717622,
+          "coverage": 1.0,
+          "n": 16,
+          "max_board_motion_px": 0.06849534864287166,
+          "max_pnp_rms_px": 0.1344496106905132,
+          "samples": 204192,
+          "valid": 204192,
+          "z_limits": [
+            512.0,
+            645.0
+          ],
+          "box": [
+            345,
+            150,
+            520,
+            271
+          ]
+        },
+        {
+          "center_mm": 600.942437150984,
+          "coverage": 1.0,
+          "n": 16,
+          "max_board_motion_px": 0.06542580499037472,
+          "max_pnp_rms_px": 0.12637907250181854,
+          "samples": 184608,
+          "valid": 184608,
+          "z_limits": [
+            530.0,
+            666.0
+          ],
+          "box": [
+            337,
+            133,
+            506,
+            248
+          ]
+        },
+        {
+          "center_mm": 635.9205384618593,
+          "coverage": 1.0,
+          "n": 16,
+          "max_board_motion_px": 0.04913101370857017,
+          "max_pnp_rms_px": 0.10673954026845782,
+          "samples": 155584,
+          "valid": 155584,
+          "z_limits": [
+            565.0,
+            700.0
+          ],
+          "box": [
+            303,
+            122,
+            458,
+            229
+          ]
+        },
+        {
+          "center_mm": 575.7199055554308,
+          "coverage": 1.0,
+          "n": 16,
+          "max_board_motion_px": 0.033825177969485185,
+          "max_pnp_rms_px": 0.07325403097875817,
+          "samples": 188608,
+          "valid": 188608,
+          "z_limits": [
+            506.0,
+            638.0
+          ],
+          "box": [
+            302,
+            103,
+            475,
+            227
+          ]
+        }
+      ]
+    }
+  }
+}

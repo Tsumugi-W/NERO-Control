@@ -1,0 +1,10 @@
+{
+  "left": {
+    "alias": "DC1-LEFT",
+    "serial_sha256": "01f3d5592908e48ec44590d76763d6805de05e4b0898750d11bbff58a6b9118d"
+  },
+  "right": {
+    "alias": "DC1-RIGHT",
+    "serial_sha256": "34d35ca6d85fd8806e26531e8684aeb970acc23ae0234c9b586be074a06fe38b"
+  }
+}

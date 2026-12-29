@@ -1,0 +1,87 @@
+{
+  "hashes": {
+    "guided/estimates.json": "bc86131384d29488202f7a90b061985e0ca559443907c906e8fbe1bbfc4ef42b",
+    "guided/left_fit.json": "8ec69210f9ded02630e6173aa4170e64a3d4cfc1d49230dede8799da2d743c3a",
+    "guided/right_fit.json": "8967b8568cbf35d4ff0720e68026a9a21b19286a2a85561a65de46461fdc7390",
+    "board_spec.json": "771268196ddb5ad9b72667f91b07c7037b6b795bd7f6ce8440289d60d1b1a5d2",
+    "intrinsics.json": "255bae79314e02b8543d7ca503b1bc544478292765ef6650817ef4d001f82bc1",
+    "guided/left.json": "30f60a35256128ef004b5de858ff82531627047ec36897aaf88d09dc939907a6",
+    "guided/right.json": "254a5cf797912e6b89b2ca819905792662f2e5dfd7f96763556fce56923b2667"
+  },
+  "created": "2026-12-29T13:36:51.459762+08:00",
+  "steps": [
+    "原位不动，记录参照",
+    "向键盘平移约 4 cm（两格），保持摆正",
+    "从上一步向白鼠标平移约 5 cm，保持摆正",
+    "从上一步向红色设备平移约 9 cm，保持摆正",
+    "回到第 1 处附近，红色设备一端向键盘转约 3 cm",
+    "中心不动，反向转到白鼠标一端靠键盘约 3 cm"
+  ],
+  "seconds": 3,
+  "minpairs": 8,
+  "max_dt_ms": 180,
+  "nominal": {
+    "left": [
+      [
+        0.0,
+        0.0,
+        -1.0,
+        -0.13
+      ],
+      [
+        0.0,
+        1.0,
+        0.0,
+        0.107
+      ],
+      [
+        1.0,
+        0.0,
+        0.0,
+        1.32
+      ],
+      [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ]
+    ],
+    "right": [
+      [
+        0.0,
+        0.0,
+        1.0,
+        0.13
+      ],
+      [
+        0.0,
+        -1.0,
+        0.0,
+        0.107
+      ],
+      [
+        1.0,
+        0.0,
+        0.0,
+        1.32
+      ],
+      [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ]
+    ]
+  },
+  "source_hashes": {
+    "guided/estimates.json": "c294fd26562401d6e535981db0de2a8caea2ba0d5de2173c4c1154e3a0065b7e",
+    "guided/left_fit.json": "666f04182c2c3a6bc8248338d4dcb2c0178aae876e77303411b9f1edf8255791",
+    "guided/right_fit.json": "d8ef9941448c1876c26098aea86518e0fe69dcd497e3891e88e06b784bba4b19",
+    "board_spec.json": "771268196ddb5ad9b72667f91b07c7037b6b795bd7f6ce8440289d60d1b1a5d2",
+    "intrinsics.json": "a23a821119b25e4d433d4480ad98e04f8f44b3ee308ac239b4718b6ab04220be",
+    "guided/left.json": "9efe72df83ff3430dc0c8e08d9f7b01d0a3d79d77e90ec484c390d513224832d",
+    "guided/right.json": "e9656a151b927be0f2d7cdf1257573aafa8a44c9399136b5a8071bd1909df833"
+  },
+  "hash_note": "source_hashes identifies the frozen original inputs. hashes refers to this export with side aliases and JSON formatting."
+}
